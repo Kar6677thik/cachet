@@ -84,12 +84,17 @@ def bench(
     affinity: Annotated[
         str | None, typer.Option(help="Pin the load generator to these CPUs (hex mask)")
     ] = None,
+    saturation_rps: Annotated[
+        float | None, typer.Option(help="Measured saturation rate, for rate_unit: saturation")
+    ] = None,
 ) -> None:
     """Run every variant × workload × rate × repetition of an experiment file."""
     _configure_logging()
     pin(0, int(affinity, 16) if affinity else None)
     exp, raw = load_experiment(experiment)
-    out = asyncio.run(run_experiment(exp, raw, results, argv=sys.argv))
+    out = asyncio.run(
+        run_experiment(exp, raw, results, argv=sys.argv, saturation_rps=saturation_rps)
+    )
     log.info("bench.done", results=str(out))
 
 

@@ -102,7 +102,8 @@ def collect(*, config: dict[str, Any], replica_urls: list[str], argv: list[str])
         "created_utc": datetime.now(UTC).isoformat(),
         "argv": argv,
         "git": {
-            "head": _run(["git", "rev-parse", "HEAD"]),
+            # a source export (no .git, e.g. on Kaggle) passes the commit in CACHET_COMMIT
+            "head": _run(["git", "rev-parse", "HEAD"]) or os.environ.get("CACHET_COMMIT"),
             "dirty": bool(_run(["git", "status", "--porcelain"])),
         },
         "host": {

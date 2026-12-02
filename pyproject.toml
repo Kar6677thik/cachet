@@ -86,6 +86,11 @@ ignore = [
 "src/cachet/entrypoints/cli.py" = ["PLR0913", "PLR0917", "FBT001", "FBT002"]  # CLI options
 "analysis/**" = ["INP001", "T201"]  # standalone scripts
 "deploy/**" = ["INP001"]
+"deploy/kaggle/**" = [  # notebook scripts run once on a throwaway VM
+    "INP001", "T201", "S603", "S607", "S310", "S108", "D103", "D400", "ANN201", "PLR0915",
+    "PLR2004", "E501", "FBT001", "FBT002", "SIM115", "PTH123", "C901",
+]
+"experiments/**" = ["INP001", "E501"]  # generated experiment configs
 "tests/**" = [
     "INP001",  # tests are imported via pytest's importlib mode, not as packages
     "S101",    # assert is the point of a test

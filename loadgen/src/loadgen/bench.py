@@ -138,28 +138,39 @@ def summarize_run(records: list[RequestRecord], warmup_s: float) -> dict[str, An
     }
 
 
-async def run_experiment(
+async def run_experiment(  # noqa: PLR0913 - experiment, outputs and run-time inputs
     exp: Experiment,
     raw: dict[str, Any],
     results_root: Path,
     *,
     argv: list[str] | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
+    saturation_rps: float | None = None,
 ) -> Path:
     """Execute every run of ``exp``; returns the result directory.
 
     ``transport`` replays against an in-process app (tests); runs normally use sockets.
+    With ``rate_unit: saturation`` each rate is a fraction of ``saturation_rps``, a rate
+    measured on the same testbed (``analysis/saturation.py``); both are recorded per run.
     """
+    scale = 1.0
+    if exp.rate_unit == "saturation":
+        if saturation_rps is None or saturation_rps <= 0:
+            msg = f"{exp.name}: rates are fractions of saturation; pass a positive saturation_rps"
+            raise ValueError(msg)
+        scale = saturation_rps
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     out = results_root / exp.name / stamp
     manifest = collect(config=raw, replica_urls=exp.replica_urls, argv=argv or sys.argv)
+    manifest["saturation_rps"] = saturation_rps
     write_manifest(out / "manifest.json", manifest)
     variants = sorted(exp.variants)
     for rep in range(exp.reps):
         order = variants[rep % len(variants) :] + variants[: rep % len(variants)]
         for workload in sorted(exp.workloads):
-            for rate in exp.rates:
-                seed = exp.trace_seed(workload, rate, rep)
+            for fraction in exp.rates:
+                rate = round(fraction * scale, 3)
+                seed = exp.trace_seed(workload, fraction, rep)
                 trace = exp.workloads[workload].build(rate, exp.duration_s, seed)
                 for variant in order:
                     label = f"{variant}-{workload}-rate{rate:g}-rep{rep}"
@@ -175,8 +186,8 @@ async def run_experiment(
                             await asyncio.gather(faults, return_exceptions=True)
                     meta: dict[str, str | int | float] = {
                         "experiment": exp.name, "variant": variant, "workload": workload,
-                        "rate": rate, "rep": rep, "seed": seed, "warmup_s": exp.warmup_s,
-                        "duration_s": exp.duration_s,
+                        "rate": rate, "rate_fraction": fraction, "rep": rep, "seed": seed,
+                        "warmup_s": exp.warmup_s, "duration_s": exp.duration_s,
                     }  # fmt: skip
                     path = (
                         out / "runs" / variant / workload / f"rate-{rate:g}" / f"rep-{rep}.parquet"
