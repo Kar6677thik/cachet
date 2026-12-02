@@ -1,0 +1,40 @@
+# Router overhead (design.md N1): the same replica measured directly and through Cachet.
+#
+# Two pools are measured:
+#   * stub: a zero-delay fake replica, so any TTFT difference is router cost alone;
+#   * p0:   a real llama-server replica, to show the overhead relative to real TTFT.
+# Run on Windows (native) with the replicas started: make replicas-up, then
+#   .venv-win\Scripts\loadgen.exe bench experiments/m1-overhead.yaml
+name: m1-overhead
+description: TTFT and E2E via the router vs direct to the same replica.
+router:
+  command: [".venv-win/Scripts/cachet.exe", "serve", "--config", "{config}", "--port", "{port}"]
+  port: 8080
+  base:
+    log_json: true
+    log_level: WARNING
+    scrape_metrics: false
+    routing: {policy: round_robin, max_retries: 0}
+variants:
+  stub-direct: {_direct: "http://127.0.0.1:9200"}
+  stub-router: {replicas: [{id: stub, url: "http://127.0.0.1:9200", slots: 64}]}
+  p0-direct: {_direct: "http://127.0.0.1:9101"}
+  p0-router: {replicas: [{id: p0, url: "http://127.0.0.1:9101", slots: 4}]}
+workloads:
+  short:
+    kind: nosharing
+    params: {system_words: 30, user_words: 10, max_tokens: 8}
+rates: [1.0]
+reps: 3
+duration_s: 120
+warmup_s: 15
+cooldown_s: 5
+seed: 11
+replica_urls: ["http://127.0.0.1:9101"]
+# Cold caches for every run: otherwise a later variant reuses prompts an earlier one sent.
+between_runs:
+  - [powershell.exe, -NoProfile, -ExecutionPolicy, Bypass, -File, deploy/local/replicas.ps1, restart, -Only, p0]
+notes: >
+  The stub replica is `cachet stub-backend --port 9200 --slots 64 --base-ttft-ms 0 --tokens 8`,
+  pinned like the router. At 1 req/s neither the stub nor p0 is saturated, so the difference
+  between direct and router variants is the per-request cost of the router, not queueing.
