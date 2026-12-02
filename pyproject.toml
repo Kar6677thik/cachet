@@ -35,11 +35,15 @@ required-version = "==0.13.7"
 members = ["loadgen"]
 
 [dependency-groups]
+analysis = [
+    "matplotlib==3.11.2",
+]
 dev = [
     "hypothesis==6.170.23",
     "mypy==2.4.1",
     "pip-audit==2.10.1",
     "pre-commit==4.7.0",
+    "pyarrow-stubs==20.0.0.20260819",
     "pytest==9.2.0",
     "pytest-asyncio==1.5.0",
     "pytest-cov==7.1.0",
@@ -51,7 +55,7 @@ dev = [
 [tool.ruff]
 target-version = "py312"
 line-length = 100
-src = ["src", "loadgen/src", "tests"]
+src = ["src", "loadgen/src", "tests", "."]
 
 [tool.ruff.lint]
 select = ["ALL"]
@@ -68,10 +72,14 @@ ignore = [
     "CPY001", # no per-file copyright headers; licensing is repo-level
     "D401",   # imperative mood reads badly for properties and protocol members
     "D105",   # magic methods are self-describing
+    "RUF001", # typographic characters (×, –) are intended in prose
+    "RUF002",
+    "RUF003",
 ]
 
 [tool.ruff.lint.per-file-ignores]
 "src/cachet/entrypoints/cli.py" = ["PLR0913", "PLR0917"]  # CLI options are parameters
+"analysis/**" = ["INP001", "T201"]  # standalone scripts
 "tests/**" = [
     "INP001",  # tests are imported via pytest's importlib mode, not as packages
     "S101",    # assert is the point of a test
@@ -85,7 +93,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["cachet", "loadgen", "tests"]
+known-first-party = ["cachet", "loadgen", "tests", "analysis"]
 
 [tool.ruff.format]
 docstring-code-format = true
@@ -97,7 +105,7 @@ strict = true
 warn_unreachable = true
 enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
 plugins = ["pydantic.mypy"]
-files = ["src", "loadgen/src", "tests"]
+files = ["src", "loadgen/src", "tests", "analysis"]
 mypy_path = ["src", "loadgen/src"]
 explicit_package_bases = true
 
