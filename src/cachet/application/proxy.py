@@ -1,0 +1,227 @@
+"""ProxyCompletion: route one completion request and stream the replica's answer back.
+
+The point of no return is the first body byte. Until then a failed replica costs the client
+nothing, so the request may be retried on another replica. After it, the stream is the
+client's and is never retried.
+"""
+
+import asyncio
+import random
+from collections.abc import AsyncIterator, Callable, Mapping
+from dataclasses import dataclass, field
+
+import structlog
+
+from cachet.application.ports import (
+    Backend,
+    Clock,
+    RouterTelemetry,
+    UpstreamRequest,
+    UpstreamResponse,
+)
+from cachet.application.registry import ReplicaRegistry
+from cachet.domain.errors import NoReplicaAvailableError, UpstreamError
+from cachet.domain.replica import ReplicaView
+from cachet.domain.routing import RouteContext, RoutingPolicy
+
+log = structlog.get_logger(__name__)
+
+SERVER_ERROR = 500
+OK_MIN, OK_MAX = 200, 300
+
+
+@dataclass(frozen=True, slots=True)
+class ProxyLimits:
+    """Timeouts and retry budget for one proxied request (see design.md, section 6.1)."""
+
+    first_byte_timeout_s: float = 30.0
+    total_timeout_s: float = 300.0
+    max_retries: int = 1
+    retry_backoff_s: tuple[float, float] = (0.010, 0.050)
+
+
+@dataclass(frozen=True, slots=True)
+class CompletionRequest:
+    """An inbound request, already parsed enough to route it."""
+
+    path: str
+    body: bytes
+    request_id: str
+    received_at: float
+    headers: Mapping[str, str] = field(default_factory=dict)
+    route: RouteContext = field(default_factory=RouteContext)
+
+
+# Called once the replica has produced its first byte, i.e. prefill is done and the prompt
+# is in that replica's cache. The prefix index hooks in here (M3).
+OnFirstByte = Callable[[str, CompletionRequest], None]
+
+
+class CompletionSession:
+    """A response in flight. Owns the replica's in-flight slot until the stream ends."""
+
+    def __init__(  # noqa: PLR0913 - private constructor, built only by ProxyCompletion
+        self,
+        *,
+        view: ReplicaView,
+        request: CompletionRequest,
+        response: UpstreamResponse,
+        chunks: AsyncIterator[bytes],
+        first: bytes | None,
+        ttft_s: float,
+        deps: "ProxyCompletion",
+    ) -> None:
+        self.replica_id = view.id
+        self.status_code = response.status_code
+        self.headers = dict(response.headers)
+        self.ttft_s = ttft_s
+        self._request = request
+        self._response = response
+        self._chunks = chunks
+        self._first = first
+        self._deps = deps
+        self._outcome = "ok"
+        self._count = 0 if first is None else 1
+        self._finished = False
+        self._closed = False
+
+    async def body(self) -> AsyncIterator[bytes]:
+        """Yield the body; a mid-stream failure ends the stream (never retried)."""
+        deadline = self._request.received_at + self._deps.limits.total_timeout_s
+        try:
+            if self._first is not None:
+                yield self._first
+            async for chunk in self._chunks:
+                self._count += 1
+                yield chunk
+                if self._deps.clock.monotonic() > deadline:
+                    self._outcome = "timeout"
+                    self._finished = True
+                    log.warning("proxy.total_timeout", request_id=self._request.request_id)
+                    break
+            self._finished = True
+        except UpstreamError as exc:
+            self._outcome = "upstream_error"
+            self._finished = True
+            log.warning("proxy.midstream_failure", replica=exc.replica_id, reason=exc.reason)
+        except (asyncio.CancelledError, GeneratorExit):
+            self._outcome = "client_disconnect"
+            raise
+        finally:
+            await self.aclose()
+
+    async def aclose(self) -> None:
+        """Release the replica slot and report the request; idempotent."""
+        if self._closed:
+            return
+        self._closed = True
+        if not self._finished and self._outcome == "ok":
+            self._outcome = "client_disconnect"
+        await self._response.aclose()
+        self._deps.registry.release(self.replica_id)
+        now = self._deps.clock.monotonic()
+        self._deps.telemetry.request_finished(
+            replica_id=self.replica_id,
+            outcome=self._outcome,
+            status_code=self.status_code,
+            ttft_s=self.ttft_s,
+            e2e_s=now - self._request.received_at,
+            chunks=self._count,
+        )
+
+
+class ProxyCompletion:
+    """Use case: choose a replica, forward the request, hand back a streaming session."""
+
+    def __init__(  # noqa: PLR0913 - constructor injection of every collaborator is the point
+        self,
+        *,
+        registry: ReplicaRegistry,
+        policy: RoutingPolicy,
+        backend: Backend,
+        clock: Clock,
+        telemetry: RouterTelemetry,
+        rng: random.Random,
+        limits: ProxyLimits | None = None,
+        on_first_byte: OnFirstByte | None = None,
+    ) -> None:
+        self.registry = registry
+        self.policy = policy
+        self.backend = backend
+        self.clock = clock
+        self.telemetry = telemetry
+        self.rng = rng
+        self.limits = limits or ProxyLimits()
+        self._on_first_byte = on_first_byte
+
+    async def start(self, request: CompletionRequest) -> CompletionSession:
+        """Dispatch ``request``; returns once the first body byte (or a 4xx) is in hand.
+
+        Raises ``NoReplicaAvailableError`` if nothing is routable, or the last
+        ``UpstreamError`` if every attempt failed before the first byte.
+        """
+        tried: set[str] = set()
+        last_error: UpstreamError | None = None
+        for attempt in range(self.limits.max_retries + 1):
+            views = self.registry.routable_views(exclude=tried)
+            if not views:
+                break
+            started = self.clock.monotonic()
+            view = self.policy.choose(views, request.route)
+            self.telemetry.route_decided(
+                self.policy.name, view.id, self.clock.monotonic() - started
+            )
+            self.registry.acquire(view.id)
+            try:
+                return await self._open(view, request)
+            except UpstreamError as exc:
+                self.registry.release(view.id)
+                self.telemetry.upstream_failed(view.id, exc.reason)
+                if exc.connect:
+                    self.registry.report_connect_failure(view.id)
+                log.warning(
+                    "proxy.upstream_failed",
+                    request_id=request.request_id,
+                    replica=view.id,
+                    reason=exc.reason,
+                    attempt=attempt,
+                )
+                tried.add(view.id)
+                last_error = exc
+                if attempt < self.limits.max_retries:
+                    await asyncio.sleep(self.rng.uniform(*self.limits.retry_backoff_s))
+        if last_error is not None:
+            raise last_error
+        msg = "no routable replica"
+        raise NoReplicaAvailableError(msg)
+
+    async def _open(self, view: ReplicaView, request: CompletionRequest) -> CompletionSession:
+        upstream = UpstreamRequest("POST", request.path, request.body, request.headers)
+        response = await self.backend.open(view.replica, upstream)
+        try:
+            if response.status_code >= SERVER_ERROR:
+                raise UpstreamError(view.id, f"status {response.status_code}")  # noqa: TRY301
+            chunks = response.aiter_bytes()
+            try:
+                first: bytes | None = await asyncio.wait_for(
+                    anext(chunks), self.limits.first_byte_timeout_s
+                )
+            except StopAsyncIteration:
+                first = None
+            except TimeoutError as exc:
+                raise UpstreamError(view.id, "first-byte timeout", timeout=True) from exc
+        except BaseException:
+            await response.aclose()
+            raise
+        ttft = self.clock.monotonic() - request.received_at
+        if self._on_first_byte is not None and OK_MIN <= response.status_code < OK_MAX:
+            self._on_first_byte(view.id, request)
+        return CompletionSession(
+            view=view,
+            request=request,
+            response=response,
+            chunks=chunks,
+            first=first,
+            ttft_s=ttft,
+            deps=self,
+        )
