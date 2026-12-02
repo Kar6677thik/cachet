@@ -7,9 +7,18 @@ requires-python = "==3.12.*"
 license = "MIT"
 license-files = ["LICENSE"]
 dependencies = [
+    "fastapi==0.165.0",
+    "httpx==0.29.0",
+    "opentelemetry-api==1.45.3",
+    "opentelemetry-exporter-otlp-proto-http==1.45.3",
+    "opentelemetry-sdk==1.45.3",
+    "prometheus-client==0.26.0",
     "pydantic==2.14.4",
     "pydantic-settings==2.16.3",
+    "pyyaml==6.0.4",
     "structlog==26.1.0",
+    "typer==0.29.3",
+    "uvicorn[standard]==0.55.0",
 ]
 
 [project.scripts]
@@ -35,6 +44,7 @@ dev = [
     "pytest-asyncio==1.5.0",
     "pytest-cov==7.1.0",
     "ruff==0.17.6",
+    "types-pyyaml==6.0.12.20261122",
 ]
 
 # --------------------------------------------------------------------------- ruff
@@ -56,9 +66,12 @@ ignore = [
     "TD002",  # TODO author: single-owner repo
     "TD003",  # TODO issue link: tracked in docs/roadmap.md
     "CPY001", # no per-file copyright headers; licensing is repo-level
+    "D401",   # imperative mood reads badly for properties and protocol members
+    "D105",   # magic methods are self-describing
 ]
 
 [tool.ruff.lint.per-file-ignores]
+"src/cachet/entrypoints/cli.py" = ["PLR0913", "PLR0917"]  # CLI options are parameters
 "tests/**" = [
     "INP001",  # tests are imported via pytest's importlib mode, not as packages
     "S101",    # assert is the point of a test
@@ -66,6 +79,9 @@ ignore = [
     "PLR2004", # literal expected values are clearer in tests
     "S603",    # subprocess on fixed, repo-local scripts
     "S607",
+    "S311",    # seeded PRNGs are how tests stay deterministic
+    "ARG001",  # fixtures and protocol-shaped fakes take unused args
+    "ARG002",
 ]
 
 [tool.ruff.lint.isort]
@@ -96,7 +112,7 @@ minversion = "8.0"
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = ["-ra", "--strict-markers", "--strict-config", "--import-mode=importlib"]
-asyncio_mode = "strict"
+asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 filterwarnings = ["error"]
 markers = [
