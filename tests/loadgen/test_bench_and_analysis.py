@@ -13,7 +13,7 @@ from pydantic import ValidationError
 from analysis.summarize import aggregate, load_runs, markdown, run_metrics
 from analysis.summarize import main as summarize_main
 from cachet.entrypoints.stub_backend import StubConfig, create_stub_app
-from loadgen.bench import run_experiment
+from loadgen.bench import resolve_executable, run_experiment
 from loadgen.experiment import Experiment, WorkloadConfig, deep_merge, load_experiment
 
 AGENTIC = {"kind": "agentic", "params": {"n_prompts": 2, "system_words": 40, "user_words": 4,
@@ -164,6 +164,25 @@ async def test_faults_fire_during_the_run_and_are_logged(tmp_path: Path) -> None
     assert entries[0]["fired_s"] >= 0.05
 
 
+async def test_a_fault_still_running_at_run_end_is_finished_and_logged(tmp_path: Path) -> None:
+    slow = [sys.executable, "-c", "import time; time.sleep(0.6)"]
+    exp_raw = experiment(
+        reps=1,
+        duration_s=0.2,
+        warmup_s=0.0,
+        faults=[
+            {"at_s": 0.0, "command": slow, "label": "slow"},
+            {"at_s": 30.0, "command": [sys.executable, "-c", "pass"], "label": "never"},
+        ],
+    )
+    stub = httpx.ASGITransport(app=create_stub_app(StubConfig(base_ttft_s=0)))
+    out = await run_experiment(Experiment(**exp_raw), exp_raw, tmp_path, transport=stub)
+    (log_path,) = list((out / "logs").glob("*-faults.jsonl"))
+    entries = [json.loads(line) for line in log_path.read_text().splitlines()]
+    assert [(e["label"], e["exit"], e.get("after_run_end")) for e in entries] == [("slow", 0, True)]
+    assert entries[0]["done_s"] >= 0.6
+
+
 async def test_saturation_relative_rates_are_scaled_and_recorded(tmp_path: Path) -> None:
     exp_raw = experiment(rate_unit="saturation", rates=[0.5], reps=1)
     stub = httpx.ASGITransport(app=create_stub_app(StubConfig(base_ttft_s=0)))
@@ -176,3 +195,25 @@ async def test_saturation_relative_rates_are_scaled_and_recorded(tmp_path: Path)
     row = __import__("pyarrow.parquet", fromlist=["x"]).read_table(path).to_pylist()[0]
     assert (row["rate"], row["rate_fraction"]) == (20.0, 0.5)
     assert json.loads((out / "manifest.json").read_text())["saturation_rps"] == 40.0
+
+
+def test_resolve_executable_keeps_venv_symlinks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A venv's bin/python is a symlink to the base interpreter; following it would start the
+    # router outside the venv, where cachet is not installed.
+    target = tmp_path / "base-python"
+    target.write_text("")
+    link = tmp_path / "venv" / "bin" / "python"
+    link.parent.mkdir(parents=True)
+    try:
+        link.symlink_to(target)
+    except OSError:
+        pytest.skip("creating symlinks needs extra privileges on this platform")
+    monkeypatch.chdir(tmp_path)
+    assert resolve_executable("venv/bin/python") == str(link)
+
+
+def test_resolve_executable_looks_up_bare_names() -> None:
+    assert resolve_executable(Path(sys.executable).name) != ""
+    assert resolve_executable("no-such-command-xyz") == "no-such-command-xyz"
