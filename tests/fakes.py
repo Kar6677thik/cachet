@@ -100,11 +100,14 @@ class RecordingTelemetry:
     scrapes: list[tuple[str, bool]] = field(default_factory=list)
     planned: list[int] = field(default_factory=list)
     estimates: list[float] = field(default_factory=list)
+    shed: list[tuple[str, str]] = field(default_factory=list)
+    waits: list[tuple[str, float]] = field(default_factory=list)
+    ejected: list[str] = field(default_factory=list)
 
     def route_decided(self, policy: str, replica_id: str, seconds: float) -> None:
         self.decisions.append((policy, replica_id))
 
-    def request_finished(  # noqa: PLR0913
+    def request_finished(
         self,
         *,
         replica_id: str,
@@ -139,6 +142,15 @@ class RecordingTelemetry:
 
     def prefix_estimated(self, policy: str, ratio: float) -> None:
         self.estimates.append(ratio)
+
+    def request_shed(self, reason: str, priority: str) -> None:
+        self.shed.append((reason, priority))
+
+    def queue_waited(self, priority: str, seconds: float) -> None:
+        self.waits.append((priority, seconds))
+
+    def replica_ejected(self, replica_id: str) -> None:
+        self.ejected.append(replica_id)
 
 
 class FakeProbe:
