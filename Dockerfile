@@ -3,7 +3,7 @@
 # Base image pinned by digest; Dependabot proposes bumps.
 ARG PYTHON_IMAGE=python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
-FROM ghcr.io/astral-sh/uv:0.13.7 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.12 AS uv
 
 # ---------------------------------------------------------------------------- build
 FROM ${PYTHON_IMAGE} AS builder
