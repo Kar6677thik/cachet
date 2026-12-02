@@ -9,6 +9,7 @@ from typing import Annotated, Literal
 import structlog
 import typer
 
+from loadgen.affinity import pin
 from loadgen.bench import run_experiment, summarize_run
 from loadgen.experiment import WorkloadConfig, load_experiment
 from loadgen.records import write_records
@@ -80,9 +81,13 @@ def run(
 def bench(
     experiment: Annotated[Path, typer.Argument(exists=True, dir_okay=False)],
     results: Annotated[Path, typer.Option(help="Results root")] = Path("results"),
+    affinity: Annotated[
+        str | None, typer.Option(help="Pin the load generator to these CPUs (hex mask)")
+    ] = None,
 ) -> None:
     """Run every variant × workload × rate × repetition of an experiment file."""
     _configure_logging()
+    pin(0, int(affinity, 16) if affinity else None)
     exp, raw = load_experiment(experiment)
     out = asyncio.run(run_experiment(exp, raw, results, argv=sys.argv))
     log.info("bench.done", results=str(out))
