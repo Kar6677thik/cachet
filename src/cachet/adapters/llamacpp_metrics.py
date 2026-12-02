@@ -1,8 +1,9 @@
-"""``MetricsSource`` for llama-server's Prometheus endpoint (``--metrics``).
+"""``MetricsSource`` for model servers' Prometheus endpoints: llama-server and vLLM.
 
-Metric names differ across llama.cpp builds (``llamacpp:`` prefix, some gauges added or
-removed over time), so lookup tolerates both ``:`` and ``_`` separators, and a missing KV
-gauge yields ``kv_usage=None`` rather than an error (design.md, section 9).
+Metric names differ across engines and builds (``llamacpp:`` / ``vllm:`` prefixes, gauges
+renamed over time), so each signal has a list of aliases, lookup tolerates both ``:`` and ``_``
+separators, and a missing KV gauge yields ``kv_usage=None`` rather than an error
+(design.md, section 9). vLLM reports KV usage as a fraction despite the ``_perc`` suffix.
 """
 
 import math
@@ -14,13 +15,17 @@ from cachet.application.ports import Clock
 from cachet.domain.errors import MetricsUnavailableError
 from cachet.domain.replica import MetricsSample, Replica
 
-RUNNING = "requests_processing"
-WAITING = "requests_deferred"
-KV_USAGE = "kv_cache_usage_ratio"
+RUNNING = ("requests_processing", "num_requests_running")
+WAITING = ("requests_deferred", "num_requests_waiting")
+KV_USAGE = ("kv_cache_usage_ratio", "kv_cache_usage_perc", "gpu_cache_usage_perc")
 
 
 def _normalise(name: str) -> str:
-    return name.replace(":", "_").removeprefix("llamacpp_")
+    return name.replace(":", "_").removeprefix("llamacpp_").removeprefix("vllm_")
+
+
+def _first(values: dict[str, float], aliases: tuple[str, ...]) -> float | None:
+    return next((values[a] for a in aliases if a in values), None)
 
 
 def parse_llamacpp_metrics(text: str, scraped_at: float) -> MetricsSample:
@@ -33,14 +38,14 @@ def parse_llamacpp_metrics(text: str, scraped_at: float) -> MetricsSample:
     except ValueError as exc:
         msg = f"unparseable metrics: {exc}"
         raise MetricsUnavailableError(msg) from exc
-    if RUNNING not in values or WAITING not in values:
-        msg = f"missing {RUNNING} or {WAITING}"
+    running, waiting = _first(values, RUNNING), _first(values, WAITING)
+    if running is None or waiting is None:
+        msg = "missing running or waiting gauge"
         raise MetricsUnavailableError(msg)
-    running, waiting = values[RUNNING], values[WAITING]
     if any(math.isnan(v) or v < 0 for v in (running, waiting)):
         msg = "negative or NaN load gauges"
         raise MetricsUnavailableError(msg)
-    kv = values.get(KV_USAGE)
+    kv = _first(values, KV_USAGE)
     if kv is not None and (math.isnan(kv) or not 0.0 <= kv <= 1.0):
         kv = None
     return MetricsSample(int(running), int(waiting), kv, scraped_at)
