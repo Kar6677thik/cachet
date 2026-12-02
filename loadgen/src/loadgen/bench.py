@@ -33,6 +33,7 @@ log = structlog.get_logger(__name__)
 READY_POLL_S = 0.25
 STOP_GRACE_S = 10.0
 BETWEEN_RUNS_TIMEOUT_S = 300.0
+FAULT_GRACE_S = 60.0  # a fault still running when its run ends gets this long to finish
 
 
 @contextlib.asynccontextmanager
@@ -81,10 +82,12 @@ async def system_under_test(
 def resolve_executable(name: str) -> str:
     """Absolute path for a command: a path relative to the cwd, or a name looked up on PATH.
 
-    Windows ``CreateProcess`` does not resolve relative paths with forward slashes.
+    Windows ``CreateProcess`` does not resolve relative paths with forward slashes. Symlinks are
+    kept: a venv's ``bin/python`` links to the base interpreter, and only the link path makes
+    Python start inside the venv.
     """
     if "/" in name or "\\" in name:
-        return str(Path(name).resolve())
+        return str(Path(name).absolute())
     return shutil.which(name) or name
 
 
@@ -113,12 +116,32 @@ async def inject_faults(faults: list[FaultConfig], out: Path, label: str) -> Non
         fired = time.monotonic() - started
         argv = [resolve_executable(fault.command[0]), *fault.command[1:]]
         proc = await asyncio.create_subprocess_exec(*argv)
-        code = await proc.wait()
-        entry = {"label": fault.label, "at_s": fault.at_s, "fired_s": fired,
-                  "done_s": time.monotonic() - started, "exit": code}  # fmt: skip
-        with log_path.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(entry) + "\n")
-        log.info("bench.fault", run=label, **entry)
+        entry: dict[str, Any] = {"label": fault.label, "at_s": fault.at_s, "fired_s": fired}
+        try:
+            entry["exit"] = await proc.wait()
+        except asyncio.CancelledError:
+            # The run ended first. A fault that already fired has changed the system, so it is
+            # finished and logged rather than dropped; faults not yet fired are skipped.
+            entry["exit"] = await _finish(proc)
+            entry["after_run_end"] = True
+            _log_fault(log_path, label, entry, time.monotonic() - started)
+            raise
+        _log_fault(log_path, label, entry, time.monotonic() - started)
+
+
+async def _finish(proc: asyncio.subprocess.Process) -> int:
+    try:
+        return await asyncio.wait_for(proc.wait(), FAULT_GRACE_S)
+    except TimeoutError:
+        proc.kill()
+        return await proc.wait()
+
+
+def _log_fault(log_path: Path, label: str, entry: dict[str, Any], done_s: float) -> None:
+    entry = {**entry, "done_s": done_s}
+    with log_path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(entry) + "\n")
+    log.info("bench.fault", run=label, **entry)
 
 
 def _run_commands(commands: list[list[str]]) -> None:
