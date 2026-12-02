@@ -21,7 +21,7 @@ VLLM = "vllm==0.33.0"
 UV = "uv==0.13.7"
 MODEL = "Qwen/Qwen2.5-1.5B-Instruct"
 MODEL_DIR = Path("/tmp/models/qwen2.5-1.5b-instruct")
-SRC = next(Path("/kaggle/input").rglob("cachet-src.tar.gz"))
+INPUT = Path("/kaggle/input")
 WORK = Path("/tmp/cachet")
 OUT = Path("/kaggle/working")
 LOG = OUT / "runner.log"
@@ -46,6 +46,26 @@ def sh(cmd: list[str], *, cwd: Path | None = None, env: dict[str, str] | None = 
     return done
 
 
+def unpack_source() -> None:
+    """Copy the benchmarked commit into WORK.
+
+    Kaggle unpacks uploaded archives, so the dataset is usually the source tree itself; the
+    tarball is handled too in case a future upload keeps it packed.
+    """
+    tarballs = sorted(INPUT.rglob("cachet-src.tar.gz"))
+    if tarballs:
+        with tarfile.open(tarballs[0]) as tar:
+            tar.extractall(WORK, filter="data")
+        return
+    roots = sorted(
+        lock.parent for lock in INPUT.rglob("uv.lock") if (lock.parent / "src/cachet").is_dir()
+    )
+    if not roots:
+        log(f"no Cachet source under {INPUT}")
+        raise SystemExit(1)
+    shutil.copytree(roots[0], WORK, dirs_exist_ok=True)  # /kaggle/input is read-only
+
+
 def analyse(py: str, exp: str, result: Path) -> None:
     """Tables and plots for one result directory, written next to its raw data."""
     sh([py, "analysis/summarize.py", str(result)], cwd=WORK, check=False)
@@ -59,8 +79,7 @@ def analyse(py: str, exp: str, result: Path) -> None:
 def main() -> None:
     OUT.mkdir(exist_ok=True)
     log(f"commit {COMMIT}, experiments {EXPERIMENTS}")
-    with tarfile.open(SRC) as tar:
-        tar.extractall(WORK, filter="data")
+    unpack_source()
     sh([sys.executable, "-m", "pip", "install", "-q", UV, VLLM])
     env = {**os.environ, "UV_LINK_MODE": "copy", "UV_PYTHON_PREFERENCE": "managed"}
     sh(["uv", "sync", "--locked", "--all-packages", "--group", "analysis"], cwd=WORK, env=env)
