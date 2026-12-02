@@ -162,3 +162,17 @@ async def test_faults_fire_during_the_run_and_are_logged(tmp_path: Path) -> None
     assert [e["label"] for e in entries] == ["noop"]
     assert entries[0]["exit"] == 0
     assert entries[0]["fired_s"] >= 0.05
+
+
+async def test_saturation_relative_rates_are_scaled_and_recorded(tmp_path: Path) -> None:
+    exp_raw = experiment(rate_unit="saturation", rates=[0.5], reps=1)
+    stub = httpx.ASGITransport(app=create_stub_app(StubConfig(base_ttft_s=0)))
+    exp = Experiment(**exp_raw)
+    with pytest.raises(ValueError, match="saturation"):
+        await run_experiment(exp, exp_raw, tmp_path, transport=stub)
+    out = await run_experiment(exp, exp_raw, tmp_path, transport=stub, saturation_rps=40.0)
+    (path,) = list((out / "runs").rglob("*.parquet"))
+    assert path.parent.name == "rate-20"
+    row = __import__("pyarrow.parquet", fromlist=["x"]).read_table(path).to_pylist()[0]
+    assert (row["rate"], row["rate_fraction"]) == (20.0, 0.5)
+    assert json.loads((out / "manifest.json").read_text())["saturation_rps"] == 40.0

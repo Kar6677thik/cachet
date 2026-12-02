@@ -74,6 +74,10 @@ class Experiment(_Model):
     variants: dict[str, dict[str, Any]] = Field(default_factory=_default_variants)
     workloads: dict[str, WorkloadConfig]
     rates: list[float] = Field(min_length=1)
+    rate_unit: Literal["rps", "saturation"] = Field(
+        default="rps",
+        description="saturation: rates are fractions of a measured rate (--saturation-rps)",
+    )
     reps: int = Field(default=3, ge=1)
     duration_s: float = Field(default=300.0, gt=0)
     warmup_s: float = Field(default=60.0, ge=0)
