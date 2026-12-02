@@ -1,0 +1,33 @@
+# M4 admission control under overload (past saturation even for prefix-aware routing).
+name: m4-admission
+description: Weighted scorer at overload with admission control off vs on.
+router:
+  command: [".venv-win/Scripts/python.exe", "-m", "cachet", "serve", "--config", "{config}", "--port", "{port}"]
+  port: 8080
+  affinity_mask: 0xC00          # P-cores 10, 11 (ADR-0004)
+  base:
+    log_json: true
+    log_level: WARNING
+    replicas:
+      - {id: gpu0, url: "http://127.0.0.1:9100", slots: 4, cache_tokens: 14000}
+      - {id: p0, url: "http://127.0.0.1:9101", slots: 4, cache_tokens: 14000}
+      - {id: e0, url: "http://127.0.0.1:9102", slots: 4, cache_tokens: 14000}
+      - {id: e1, url: "http://127.0.0.1:9103", slots: 4, cache_tokens: 14000}
+    routing:
+      seed: 7
+      tokenizer: {kind: hf, path: models/qwen2.5-0.5b-instruct}
+replica_urls: ["http://127.0.0.1:9100", "http://127.0.0.1:9101", "http://127.0.0.1:9102", "http://127.0.0.1:9103"]
+# Cold caches for every run, so no variant inherits prompts another one sent.
+between_runs:
+  - [powershell.exe, -NoProfile, -ExecutionPolicy, Bypass, -File, deploy/local/replicas.ps1, restart]
+variants:
+  no-admission: {routing: {policy: weighted_scorer, weights: {prefix: 3, queue: 5, kv: 2}}}
+  admission: {routing: {policy: weighted_scorer, weights: {prefix: 3, queue: 5, kv: 2}}, admission: {enabled: true, max_queue: 32, max_wait_s: 5.0, oversubscription: 1.0}}
+workloads:
+  agentic: {kind: agentic, params: {n_prompts: 32, system_words: 700, user_words: 30, max_tokens: 16}}
+rates: [1.2]
+reps: 3
+duration_s: 150
+warmup_s: 30
+cooldown_s: 5
+seed: 707

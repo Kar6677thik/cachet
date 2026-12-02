@@ -4,12 +4,13 @@
 #   * stub: a zero-delay fake replica, so any TTFT difference is router cost alone;
 #   * p0:   a real llama-server replica, to show the overhead relative to real TTFT.
 # Run on Windows (native) with the replicas started: make replicas-up, then
-#   .venv-win\Scripts\loadgen.exe bench experiments/m1-overhead.yaml
+#   make bench EXP=experiments/m1-overhead.yaml
 name: m1-overhead
 description: TTFT and E2E via the router vs direct to the same replica.
 router:
-  command: [".venv-win/Scripts/cachet.exe", "serve", "--config", "{config}", "--port", "{port}"]
+  command: [".venv-win/Scripts/python.exe", "-m", "cachet", "serve", "--config", "{config}", "--port", "{port}"]
   port: 8080
+  affinity_mask: 0xC00          # P-cores 10, 11
   base:
     log_json: true
     log_level: WARNING
