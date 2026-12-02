@@ -52,6 +52,9 @@ dev = [
     "ruff==0.17.6",
     "types-pyyaml==6.0.12.20261122",
 ]
+tuning = [
+    "optuna==5.1.0",
+]
 
 # --------------------------------------------------------------------------- ruff
 [tool.ruff]
@@ -80,8 +83,9 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"src/cachet/entrypoints/cli.py" = ["PLR0913", "PLR0917"]  # CLI options are parameters
+"src/cachet/entrypoints/cli.py" = ["PLR0913", "PLR0917", "FBT001", "FBT002"]  # CLI options
 "analysis/**" = ["INP001", "T201"]  # standalone scripts
+"deploy/**" = ["INP001"]
 "tests/**" = [
     "INP001",  # tests are imported via pytest's importlib mode, not as packages
     "S101",    # assert is the point of a test
@@ -90,6 +94,10 @@ ignore = [
     "S603",    # subprocess on fixed, repo-local scripts
     "S607",
     "S311",    # seeded PRNGs are how tests stay deterministic
+    "PLR0913", # test helpers build fixtures from many small knobs
+    "PLR0917",
+    "FBT001",
+    "FBT002",
     "ARG001",  # fixtures and protocol-shaped fakes take unused args
     "ARG002",
 ]
