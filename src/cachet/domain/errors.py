@@ -32,7 +32,15 @@ class AdmissionRejectedError(CachetError):
 class UpstreamError(CachetError):
     """A replica failed before the first response byte, so the request may be retried."""
 
-    def __init__(self, replica_id: str, reason: str) -> None:
+    def __init__(
+        self, replica_id: str, reason: str, *, timeout: bool = False, connect: bool = False
+    ) -> None:
         super().__init__(f"replica {replica_id}: {reason}")
         self.replica_id = replica_id
         self.reason = reason
+        self.timeout = timeout
+        self.connect = connect
+
+
+class MetricsUnavailableError(CachetError):
+    """A replica's metrics could not be fetched or parsed; the sample is treated as missing."""
