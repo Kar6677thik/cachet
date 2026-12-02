@@ -59,6 +59,22 @@ class Backend(Protocol):
         ...
 
 
+@dataclass(frozen=True, slots=True)
+class DiscoveredReplica:
+    """A replica plus the cache size the prefix index should assume for it."""
+
+    replica: Replica
+    cache_tokens: int
+
+
+class ReplicaDiscovery(Protocol):
+    """Lists the replicas that currently exist. Raises ``DiscoveryError`` on failure."""
+
+    async def list_replicas(self) -> list[DiscoveredReplica]:
+        """Current replicas, in a stable order."""
+        ...
+
+
 class HealthProbe(Protocol):
     """Active liveness check of one replica."""
 
@@ -124,4 +140,16 @@ class RouterTelemetry(Protocol):
 
     def prefix_estimated(self, policy: str, ratio: float) -> None:
         """The chosen replica is believed to hold ``ratio`` of the request's prefix blocks."""
+        ...
+
+    def request_shed(self, reason: str, priority: str) -> None:
+        """Admission control rejected a request."""
+        ...
+
+    def queue_waited(self, priority: str, seconds: float) -> None:
+        """An admitted request waited ``seconds`` in the admission queue."""
+        ...
+
+    def replica_ejected(self, replica_id: str) -> None:
+        """Outlier detection ejected a replica."""
         ...
