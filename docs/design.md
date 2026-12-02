@@ -1,6 +1,6 @@
 # Cachet design
 
-Status: **draft for M0 review**. Owner review is required before any feature code (M1+).
+Status: **living document**, updated with each milestone (last: M3).
 
 Cachet is a KV-cache-aware load balancer for LLM inference replicas. It routes each
 OpenAI-compatible request to the replica most likely to already hold the request's prompt
@@ -70,25 +70,33 @@ Full rationale in [ADR-0003](adr/0003-laptop-testbed.md). Summary:
 | Item | Value | Source |
 |------|-------|--------|
 | CPU | Intel Core Ultra 5 225H, 14 cores / 14 threads, AVX2 + AVX-VNNI, no AVX-512 | `lscpu` in WSL2 |
-| Core types | 4 P-cores + 8 E-cores + 2 low-power E-cores | Intel spec; **verify on host in M1** |
-| GPU | Intel integrated graphics (Arc-class iGPU, shared memory) | Windows device list |
+| Core types | P-cores = logical CPUs 0, 1, 10, 11; E-cores = 2–9 (shared L3); low-power E-cores = 12, 13 (own cache) | `GetSystemCpuSetInformation` efficiency class |
+| GPU | Intel integrated graphics; llama.cpp Vulkan sees 8,707 MiB shared memory | `llama-server --list-devices` |
 | RAM | 14.9 GiB host; WSL2 VM currently capped at 7.2 GiB (default) | `Win32_ComputerSystem`, `free -h` |
 | OS | Windows 11 Pro 10.0.26200 + WSL2 Debian 13, kernel 6.6 | — |
 
-### 3.1 Replica pool (proposed; confirmed in M1)
+### 3.1 Replica pool
 
-Heterogeneity comes from unequal compute, which is the case the router must handle:
+Heterogeneity comes from unequal compute, which is the case the router must handle. Defined in
+`deploy/local/replicas.ps1`; llama.cpp build b12408 (commit 6d3568e31), pinned with both
+`--cpu-mask --cpu-strict 1` and the Windows process affinity:
 
-| Replica | Engine build | Placement | Expected relative speed |
-|---------|--------------|-----------|-------------------------|
-| `gpu0` | llama.cpp Vulkan | all layers on the iGPU, 1 E-core for host threads | unknown; measured in M1 |
-| `p0` | llama.cpp CPU | 2 P-cores | fastest CPU replica |
-| `e0` | llama.cpp CPU | 4 E-cores | slower |
-| `e1` (optional) | llama.cpp CPU | 3 E-cores | slower |
+| Replica | Engine build | Port | Logical CPUs (mask) | Threads | Layers on GPU |
+|---------|--------------|------|---------------------|---------|---------------|
+| `gpu0` | Vulkan | 9100 | 12 (`0x1000`, LP E-core) | 1 | all |
+| `p0` | CPU | 9101 | 0, 1 (`0x3`, P-cores) | 2 | 0 |
+| `e0` | CPU | 9102 | 3–6 (`0x78`, E-cores) | 4 | 0 |
+| `e1` | CPU | 9103 | 7–9 (`0x380`, E-cores) | 3 | 0 |
 
-The remaining 2 P-cores and the LP E-cores are left for the router, load generator, monitoring
-and Windows. Backends run as native Windows processes pinned with llama.cpp's CPU-mask options,
-because WSL2 vCPUs are not tied to physical cores (ADR-0003, open question Q1).
+Every replica: `--ctx-size 16384 --parallel 4` (4 slots of 4,096 tokens), `--cache-ram 256`
+(host-RAM prompt cache, MiB), `--metrics`. P-cores 10 and 11 and LP E-core 13 are left for the
+router and load generator, which run as native Windows processes pinned to them
+([ADR-0004](adr/0004-native-windows-benchmark-stack.md)). E-core 2 is left for Windows.
+
+Single-request probes at start-up (one cold 819-token prompt per replica, then the same prompt
+again) showed cold prefill of 77–120 tokens/s and cached TTFT of 24–66 ms. These probes only
+size the workloads; they are not results. Relative replica speeds for capacity-aware routing
+(`replicas[].speed`) come from the calibration run in M3.
 
 ### 3.2 Memory
 
@@ -104,10 +112,10 @@ Verify against the `llama_kv_cache` size line that llama-server prints at startu
 
 | Per replica (0.5B) | Estimate |
 |--------------------|----------|
-| Weights (Q4_K_M) | ≈ 0.4–0.5 GiB (confirm from the downloaded file) |
+| Weights (Q4_K_M) | 491,400,032 B (0.46 GiB), SHA-256 `74a4da8c…a7db` |
 | KV cache, `-c 16384 --parallel 4` (4,096 tokens per slot) | 16,384 × 12 KiB = 192 MiB |
-| Compute buffers and runtime | ≈ 0.1–0.3 GiB (measure) |
-| **Budget per replica** | **≤ 1 GiB** |
+| Compute buffers and runtime | ≈ 0.1–0.3 GiB |
+| **Budget per replica** | **≤ 1 GiB**; measured working set after start-up: 664 MB (CPU), 835 MB (Vulkan) |
 
 Total budget: 4 replicas ≤ 4 GiB, WSL2 side (router, loadgen, Prometheus, Grafana) ≤ 3 GiB,
 leaving ≈ 8 GiB for Windows. Fits in 14.9 GiB with margin.
@@ -125,10 +133,18 @@ load levels = {0.25, 0.5, 0.8, 1.0, 1.2} × measured saturation RPS of the round
 
 ### 3.4 Prefix index size
 
-Block size 16 tokens. One replica with 16,384 cached tokens holds ≤ 1,024 blocks. If the pinned
-llama.cpp build has a host-RAM prompt cache, the index capacity is raised to match it, capped at
-65,536 blocks per replica. At ≈ 150 B per entry (a 64-bit hash in an ordered dict), 4 replicas ×
-65,536 entries ≈ 40 MiB worst case, within N7.
+Block size 16 tokens. Each replica's LRU holds `cache_tokens / block_size` blocks, where
+`cache_tokens` (per replica, in config) approximates what llama-server can keep: the prompts
+held in its slots plus its host-RAM prompt cache (`--cache-ram` MiB / 12 KiB per token). At
+the defaults that is ≤ 16,384 + 21,845 tokens ≈ 2,400 blocks per replica. At ≈ 150 B per entry
+(a 64-bit hash in an ordered dict), even 65,536 blocks × 4 replicas is ≈ 40 MiB, within N7.
+
+The router tokenizes with the model's own `tokenizer.json` and renders its Jinja chat template
+in a sandbox (`routing.tokenizer.kind: hf`). Checked against llama-server on the same requests:
+identical prompt token counts (23, 281 and 962 tokens for chat requests including non-ASCII
+text; 4 for a raw completion), so router block boundaries line up with the replica's cache.
+Without tokenizer files the router falls back to 4-character pseudo-tokens (`kind: chars`):
+prefix equality stays exact, block boundaries become approximate.
 
 ## 4. Architecture
 
@@ -336,13 +352,13 @@ clusters; a vLLM adapter; production absolutes (results are relative speedups on
 
 ## 13. Open questions
 
-| # | Question | Resolved in |
-|---|----------|-------------|
-| Q1 | Router placement for benchmarks: WSL2 (can't pin cores) vs native Windows (pinnable). Measure run-to-run noise of both and record in an ADR. | M1 |
-| Q2 | Which llama.cpp build to pin; whether its `/metrics` exposes queue depth and KV usage, and whether responses report cached prompt tokens (`timings.cache_n` or `usage.prompt_tokens_details.cached_tokens`). | M1 |
-| Q3 | Is the iGPU Vulkan replica stable and faster than `p0`? If not, the pool is CPU-only P/E heterogeneity. | M1 |
-| Q4 | Does a host-RAM prompt cache in the pinned build change per-replica cache capacity, and how does the index model it? | M3 |
-| Q5 | Tokenizer dependency (`tokenizers` + `jinja2`) needs owner approval. | M3 |
+| # | Question | Status |
+|---|----------|--------|
+| Q1 | Router placement for benchmarks | **Resolved:** native Windows, pinned ([ADR-0004](adr/0004-native-windows-benchmark-stack.md)). WSL2 NAT networking cannot reach replicas on Windows localhost without a WSL config change, and WSL2 vCPUs cannot be pinned. |
+| Q2 | llama.cpp build and its signals | **Resolved:** b12408. `/metrics` exports `llamacpp:requests_processing` and `llamacpp:requests_deferred` but **no KV-usage gauge**, so `KvUsageScorer` always runs on its documented fallback (busy-slot fraction). Responses carry `timings.cache_n`, so the actual hit rate is measured per request. |
+| Q3 | iGPU Vulkan replica | **Partly resolved:** it runs and serves (cold prefill faster than `p0` in the start-up probe). Relative speed is measured in the calibration run. |
+| Q4 | Host-RAM prompt cache | **Resolved:** b12408 has `--cache-ram` (default 8 GiB). Pinned to 256 MiB per replica and modelled through `replicas[].cache_tokens`. |
+| Q5 | Tokenizer dependency | **Resolved:** `tokenizers` + `jinja2` approved; token counts match llama-server exactly (section 3.4). |
 
 ## References
 

@@ -133,6 +133,7 @@ def create_app(container_factory: ContainerFactory) -> FastAPI:  # noqa: C901 - 
             request_id=request_id,
             received_at=received_at,
             headers=forwarded,
+            route=container.planner.plan(request.url.path, payload),
         )
         try:
             with trace.use_span(span, end_on_exit=False):

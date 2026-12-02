@@ -4,9 +4,9 @@ Each port is added with its first use case; the planned set is in docs/design.md
 Every implementation, fakes included, passes the matching suite in ``tests/contract/``.
 """
 
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Any, Protocol
 
 from cachet.domain.replica import MetricsSample, Replica
 
@@ -75,6 +75,17 @@ class MetricsSource(Protocol):
         ...
 
 
+class Tokenizer(Protocol):
+    """Turns a request body into the token ids the model will prefill.
+
+    Raises ``TokenizationError`` for bodies it cannot render.
+    """
+
+    def prompt_tokens(self, path: str, payload: Mapping[str, Any]) -> Sequence[int]:
+        """Token ids of the prompt (chat template applied for chat requests)."""
+        ...
+
+
 class RouterTelemetry(Protocol):
     """Where use cases report what happened. Prometheus in production, a recorder in tests."""
 
@@ -105,4 +116,12 @@ class RouterTelemetry(Protocol):
 
     def metrics_scraped(self, replica_id: str, *, ok: bool, age_s: float | None) -> None:
         """Outcome of one metrics scrape and the age of the freshest sample held."""
+        ...
+
+    def prefix_planned(self, seconds: float, blocks: int) -> None:
+        """Tokenizing and matching a request took ``seconds`` and gave ``blocks`` blocks."""
+        ...
+
+    def prefix_estimated(self, policy: str, ratio: float) -> None:
+        """The chosen replica is believed to hold ``ratio`` of the request's prefix blocks."""
         ...
