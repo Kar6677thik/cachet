@@ -1,0 +1,174 @@
+"""Generate the Kaggle experiment files from one shared pool definition (rerun after edits)."""
+
+import json
+from pathlib import Path
+
+HERE = Path(__file__).parent
+
+POOL = """router:
+  command: [".venv/bin/python", "-m", "cachet", "serve", "--config", "{config}", "--port", "{port}"]
+  port: 8080
+  base:
+    log_json: true
+    log_level: WARNING
+    replicas:
+      - {id: g1, url: "http://127.0.0.1:8001", slots: 16, cache_tokens: 16384}
+      - {id: g0a, url: "http://127.0.0.1:8002", slots: 8, cache_tokens: 16384}
+      - {id: g0b, url: "http://127.0.0.1:8003", slots: 8, cache_tokens: 16384}
+    routing:
+      seed: 7
+      tokenizer: {kind: hf, path: /tmp/models/qwen2.5-1.5b-instruct}
+# Every run starts with all replicas up and every prefix cache empty.
+between_runs:
+  - [bash, deploy/kaggle/replicas.sh, ensure]
+"""
+
+AGENTIC = "{n_prompts: 24, system_words: 1500, user_words: 30, max_tokens: 16}"
+RR = "round_robin: {routing: {policy: round_robin}}"
+W332 = "{routing: {policy: weighted_scorer, weights: {prefix: 3, queue: 3, kv: 2}}}"
+W352 = "{routing: {policy: weighted_scorer, weights: {prefix: 3, queue: 5, kv: 2}}}"
+
+
+def experiment(name: str, description: str, body: str) -> str:
+    """One experiment file: header, shared pool, then the experiment-specific part."""
+    return f"# {description}\nname: {name}\ndescription: {json.dumps(description)}\n{POOL}{body}"
+
+
+FILES = {
+    "k-pilot": experiment(
+        "k-pilot",
+        "Round-robin rate sweep to measure pool saturation (rule in analysis/saturation.py).",
+        f"""variants:
+  {RR}
+workloads:
+  agentic: {{kind: agentic, params: {AGENTIC}}}
+rates: [2, 4, 8, 12, 16, 24, 32]
+reps: 1
+duration_s: 60
+warmup_s: 15
+seed: 11
+""",
+    ),
+    "k-overhead": experiment(
+        "k-overhead",
+        "Router overhead: replica g1 measured directly and through Cachet at light load.",
+        """variants:
+  g1-direct: {_direct: "http://127.0.0.1:8001"}
+  g1-router: {replicas: [{id: g1, url: "http://127.0.0.1:8001", slots: 16, cache_tokens: 16384}], routing: {policy: round_robin, max_retries: 0}}
+workloads:
+  short: {kind: nosharing, params: {system_words: 30, user_words: 10, max_tokens: 8}}
+rate_unit: saturation
+rates: [0.1]
+reps: 3
+duration_s: 90
+warmup_s: 15
+seed: 12
+""",
+    ),
+    "k-policies": experiment(
+        "k-policies",
+        "Every policy on the agentic workload at 0.5, 0.8 and 1.1 x round-robin saturation.",
+        f"""variants:
+  {RR}
+  least_requests: {{routing: {{policy: least_requests}}}}
+  consistent_hash: {{routing: {{policy: consistent_hash}}}}
+  weighted_scorer: {W332}
+workloads:
+  agentic: {{kind: agentic, params: {AGENTIC}}}
+rate_unit: saturation
+rates: [0.5, 0.8, 1.1]
+reps: 3
+duration_s: 120
+warmup_s: 30
+seed: 13
+""",
+    ),
+    "k-control": experiment(
+        "k-control",
+        "Control: unique prompts of the same size, where prefix-aware routing should not help.",
+        f"""variants:
+  {RR}
+  weighted_scorer: {W332}
+workloads:
+  nosharing: {{kind: nosharing, params: {{system_words: 1500, user_words: 30, max_tokens: 16}}}}
+rate_unit: saturation
+rates: [0.25]
+reps: 3
+duration_s: 120
+warmup_s: 30
+seed: 14
+""",
+    ),
+    "k-weights": experiment(
+        "k-weights",
+        "Weights on a Zipf-skewed workload: prefix-only hotspot vs 3:3:2 vs 3:5:2.",
+        f"""variants:
+  {RR}
+  w-1-0-0: {{routing: {{policy: weighted_scorer, weights: {{prefix: 1, queue: 0, kv: 0}}}}}}
+  w-3-3-2: {W332}
+  w-3-5-2: {W352}
+workloads:
+  skewed: {{kind: agentic, params: {{n_prompts: 24, system_words: 1500, user_words: 30, max_tokens: 16, zipf_s: 1.2}}}}
+rate_unit: saturation
+rates: [0.8]
+reps: 3
+duration_s: 120
+warmup_s: 30
+seed: 15
+""",
+    ),
+    "k-kill": experiment(
+        "k-kill",
+        "Replica g0a killed 40 s into the run: error rate and recovery.",
+        f"""variants:
+  {RR}
+  w-3-5-2: {W352}
+workloads:
+  agentic: {{kind: agentic, params: {AGENTIC}}}
+rate_unit: saturation
+rates: [0.5]
+reps: 3
+duration_s: 120
+warmup_s: 20
+seed: 16
+faults:
+  - {{at_s: 40, label: kill-g0a, command: [bash, deploy/kaggle/replicas.sh, kill, g0a]}}
+""",
+    ),
+    "k-stale": experiment(
+        "k-stale",
+        "Weighted scorer with fresh metrics vs metrics frozen 40 s into the run.",
+        f"""variants:
+  fresh: {W352}
+  stale-after-40s: {{routing: {{policy: weighted_scorer, weights: {{prefix: 3, queue: 5, kv: 2}}}}, faults: {{metrics_stale_after_s: 40}}}}
+workloads:
+  agentic: {{kind: agentic, params: {AGENTIC}}}
+rate_unit: saturation
+rates: [0.8]
+reps: 3
+duration_s: 120
+warmup_s: 20
+seed: 17
+""",
+    ),
+    "k-admission": experiment(
+        "k-admission",
+        "Overload at 1.5 x saturation with admission control off vs on.",
+        f"""variants:
+  no-admission: {W352}
+  admission: {{routing: {{policy: weighted_scorer, weights: {{prefix: 3, queue: 5, kv: 2}}}}, admission: {{enabled: true, max_queue: 64, max_wait_s: 2.0, oversubscription: 1.0}}}}
+workloads:
+  agentic: {{kind: agentic, params: {AGENTIC}}}
+rate_unit: saturation
+rates: [1.5]
+reps: 3
+duration_s: 120
+warmup_s: 20
+seed: 18
+""",
+    ),
+}
+
+if __name__ == "__main__":
+    for name, text in FILES.items():
+        (HERE / f"{name}.yaml").write_text(text, encoding="utf-8", newline="\n")
