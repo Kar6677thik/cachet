@@ -12,7 +12,8 @@ PWSH := powershell.exe -NoProfile -ExecutionPolicy Bypass
 WIN_VENV := .venv-win/Scripts
 EXP ?= experiments/m1-overhead.yaml
 
-.PHONY: help setup sync fmt lint type test check audit build clean \n	win-sync replicas-up replicas-down replicas-status bench summarize
+.PHONY: help setup sync fmt lint type test check audit build clean \
+	win-sync replicas-up replicas-down replicas-status bench summarize
 
 help: ## List every target with its description
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-8s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)

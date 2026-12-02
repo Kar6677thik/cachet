@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Rejects commit messages with co-author trailers or tool attribution (authorship rules)
-# or the Conventional Commits format (section 2). Installed by `make setup`.
+# Rejects commit messages that carry co-author trailers or tool attribution, or that do not
+# follow Conventional Commits. Installed by `make setup`.
 set -euo pipefail
 
 msg_file="$1"
