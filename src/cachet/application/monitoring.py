@@ -30,6 +30,7 @@ class ReplicaMonitor:
         telemetry: RouterTelemetry,
         probe_timeout_s: float,
         scrape_timeout_s: float,
+        on_recovered: Callable[[str], None] | None = None,
     ) -> None:
         self._registry = registry
         self._probe = probe
@@ -38,6 +39,7 @@ class ReplicaMonitor:
         self._telemetry = telemetry
         self._probe_timeout_s = probe_timeout_s
         self._scrape_timeout_s = scrape_timeout_s
+        self._on_recovered = on_recovered
 
     async def probe_all(self) -> None:
         """One health round over every known replica."""
@@ -58,6 +60,9 @@ class ReplicaMonitor:
         after = self._registry.report_probe(replica.id, healthy=healthy)
         if after is not before:
             log.info("replica.health_changed", replica=replica.id, health=str(after))
+            if after is Health.HEALTHY and self._on_recovered is not None:
+                # a replica that was down has most likely restarted with an empty cache
+                self._on_recovered(replica.id)
         self._telemetry.replica_health(replica.id, healthy=after is Health.HEALTHY)
 
     async def _scrape_one(self, replica: Replica) -> None:

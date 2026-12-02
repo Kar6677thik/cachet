@@ -28,6 +28,10 @@ class ReplicaConfig(_Section):
     id: str = Field(min_length=1)
     url: str = Field(min_length=1)
     slots: int = Field(default=1, ge=1)
+    speed: float = Field(default=1.0, gt=0, description="throughput relative to other replicas")
+    cache_tokens: int = Field(
+        default=16_384, ge=1, description="approximate prompt-cache capacity, in tokens"
+    )
 
 
 class TimeoutsConfig(_Section):
@@ -49,12 +53,27 @@ class TimeoutsConfig(_Section):
         return self.scrape_interval_s * self.staleness_factor
 
 
+class TokenizerConfig(_Section):
+    """How prompts are tokenized for the prefix index."""
+
+    kind: Literal["hf", "chars"] = "chars"
+    path: Path | None = Field(default=None, description="model dir with tokenizer.json (hf)")
+
+
 class RoutingConfig(_Section):
     """Which policy routes, and its knobs."""
 
     policy: PolicyName = "round_robin"
     seed: int = 0
     max_retries: int = Field(default=1, ge=0, le=3)
+    weights: dict[str, float] = Field(
+        default_factory=lambda: {"prefix": 3.0, "queue": 3.0, "kv": 2.0}
+    )
+    block_size: int = Field(default=16, ge=1)
+    hash_key_blocks: int = Field(default=4, ge=1)
+    hash_vnodes: int = Field(default=100, ge=1)
+    hash_load_factor: float = Field(default=1.25, ge=1.0)
+    tokenizer: TokenizerConfig = Field(default_factory=TokenizerConfig)
 
 
 class Settings(BaseSettings):
