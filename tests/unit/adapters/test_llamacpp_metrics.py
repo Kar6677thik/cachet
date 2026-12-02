@@ -49,3 +49,19 @@ def test_out_of_range_kv_is_dropped_not_trusted() -> None:
 def test_garbage_is_unavailable(text: str) -> None:
     with pytest.raises(MetricsUnavailableError):
         parse_llamacpp_metrics(text, 0.0)
+
+
+def test_parses_vllm_metric_names_with_labels() -> None:
+    text = "\n".join(  # noqa: FLY002 - one metric line per element reads best
+        [
+            "# TYPE vllm:num_requests_running gauge",
+            'vllm:num_requests_running{model_name="q"} 3.0',
+            "# TYPE vllm:num_requests_waiting gauge",
+            'vllm:num_requests_waiting{model_name="q"} 1.0',
+            "# TYPE vllm:kv_cache_usage_perc gauge",
+            'vllm:kv_cache_usage_perc{model_name="q"} 0.25',
+            "",
+        ]
+    )
+    sample = parse_llamacpp_metrics(text, 0.0)
+    assert (sample.running, sample.waiting, sample.kv_usage) == (3, 1, 0.25)

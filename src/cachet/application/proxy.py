@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 
 import structlog
 
+from cachet.application.admission import AdmissionController, Priority
 from cachet.application.ports import (
     Backend,
     Clock,
@@ -50,6 +51,7 @@ class CompletionRequest:
     received_at: float
     headers: Mapping[str, str] = field(default_factory=dict)
     route: RouteContext = field(default_factory=RouteContext)
+    priority: Priority = Priority.INTERACTIVE
 
 
 # Called once the replica has produced its first byte, i.e. prefill is done and the prompt
@@ -119,6 +121,7 @@ class CompletionSession:
             self._outcome = "client_disconnect"
         await self._response.aclose()
         self._deps.registry.release(self.replica_id)
+        self._deps.finish(self.replica_id, ok=self._outcome in {"ok", "client_disconnect"})
         now = self._deps.clock.monotonic()
         self._deps.telemetry.request_finished(
             replica_id=self.replica_id,
@@ -144,6 +147,7 @@ class ProxyCompletion:
         rng: random.Random,
         limits: ProxyLimits | None = None,
         on_first_byte: OnFirstByte | None = None,
+        admission: AdmissionController | None = None,
     ) -> None:
         self.registry = registry
         self.policy = policy
@@ -153,13 +157,32 @@ class ProxyCompletion:
         self.rng = rng
         self.limits = limits or ProxyLimits()
         self._on_first_byte = on_first_byte
+        self._admission = admission
+
+    def finish(self, replica_id: str, *, ok: bool) -> None:
+        """Book-keeping when a request leaves a replica: outlier stats and admission slot."""
+        if self.registry.report_outcome(replica_id, ok=ok):
+            self.telemetry.replica_ejected(replica_id)
+            log.warning("replica.ejected", replica=replica_id)
+        if self._admission is not None:
+            self._admission.release()
 
     async def start(self, request: CompletionRequest) -> CompletionSession:
         """Dispatch ``request``; returns once the first body byte (or a 4xx) is in hand.
 
-        Raises ``NoReplicaAvailableError`` if nothing is routable, or the last
-        ``UpstreamError`` if every attempt failed before the first byte.
+        Raises ``AdmissionRejectedError`` if shed, ``NoReplicaAvailableError`` if nothing is
+        routable, or the last ``UpstreamError`` if every attempt failed before the first byte.
         """
+        if self._admission is not None:
+            await self._admission.acquire(request.priority)
+        try:
+            return await self._dispatch(request)
+        except BaseException:
+            if self._admission is not None:
+                self._admission.release()
+            raise
+
+    async def _dispatch(self, request: CompletionRequest) -> CompletionSession:
         tried: set[str] = set()
         last_error: UpstreamError | None = None
         for attempt in range(self.limits.max_retries + 1):
@@ -182,6 +205,8 @@ class ProxyCompletion:
             except UpstreamError as exc:
                 self.registry.release(view.id)
                 self.telemetry.upstream_failed(view.id, exc.reason)
+                if self.registry.report_outcome(view.id, ok=False):
+                    self.telemetry.replica_ejected(view.id)
                 if exc.connect:
                     self.registry.report_connect_failure(view.id)
                 log.warning(

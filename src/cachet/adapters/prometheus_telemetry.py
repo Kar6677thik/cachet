@@ -121,3 +121,15 @@ class PrometheusTelemetry:
     def prefix_estimated(self, policy: str, ratio: float) -> None:
         """Router's belief about the chosen replica's cached fraction."""
         self.prefix_estimate.labels(policy).observe(ratio)
+
+    def request_shed(self, reason: str, priority: str) -> None:
+        """Count a shed request."""
+        self.shed.labels(reason, priority).inc()
+
+    def queue_waited(self, priority: str, seconds: float) -> None:
+        """Admission queue wait."""
+        self.queue_wait.labels(priority).observe(seconds)
+
+    def replica_ejected(self, replica_id: str) -> None:
+        """Count an ejection."""
+        self.ejections.labels(replica_id).inc()

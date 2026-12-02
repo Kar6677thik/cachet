@@ -1,0 +1,20 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: cachet
+resources:
+  - namespace.yaml
+  - rbac.yaml
+  - configmap.yaml
+  - deployment.yaml
+  - service.yaml
+  - pdb.yaml
+  - networkpolicy.yaml
+  - replicas.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: cachet
+# The image is referenced by digest; `make k8s-image` rewrites this after building.
+images:
+  - name: cachet
+    newName: cachet
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000

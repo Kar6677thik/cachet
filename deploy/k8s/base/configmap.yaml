@@ -1,0 +1,24 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cachet-config
+data:
+  router.yaml: |
+    log_json: true
+    host: 0.0.0.0
+    port: 8080
+    discovery:
+      kind: kubernetes
+      namespace: cachet
+      service: llm-replicas
+      port_name: http
+      default_slots: 4
+      default_cache_tokens: 14000
+    routing:
+      policy: weighted_scorer
+      weights: {prefix: 3.0, queue: 5.0, kv: 2.0}
+      tokenizer: {kind: chars}
+    admission:
+      enabled: true
+      max_queue: 64
+      max_wait_s: 2.0

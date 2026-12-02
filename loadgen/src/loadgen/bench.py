@@ -22,7 +22,8 @@ import numpy as np
 import structlog
 import yaml
 
-from loadgen.experiment import Experiment, deep_merge
+from loadgen.affinity import pin
+from loadgen.experiment import Experiment, FaultConfig, deep_merge
 from loadgen.manifest import collect, write_manifest
 from loadgen.records import RequestRecord, write_records
 from loadgen.runner import RunConfig, replay
@@ -64,6 +65,7 @@ async def system_under_test(
         proc = await asyncio.create_subprocess_exec(*argv, stdout=sink, stderr=subprocess.STDOUT)
         base_url = f"http://127.0.0.1:{router.port}"
         try:
+            pin(proc.pid, router.affinity_mask)
             await _wait_ready(base_url, router.ready_timeout_s, proc)
             yield base_url
         finally:
@@ -99,6 +101,24 @@ async def _wait_ready(base_url: str, timeout_s: float, proc: asyncio.subprocess.
             await asyncio.sleep(READY_POLL_S)
     msg = f"router not ready within {timeout_s}s"
     raise TimeoutError(msg)
+
+
+async def inject_faults(faults: list[FaultConfig], out: Path, label: str) -> None:
+    """Run each fault command at its offset from now; outcomes are logged next to the results."""
+    started = time.monotonic()
+    log_path = out / "logs" / f"{label}-faults.jsonl"
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    for fault in sorted(faults, key=lambda f: f.at_s):
+        await asyncio.sleep(max(0.0, started + fault.at_s - time.monotonic()))
+        fired = time.monotonic() - started
+        argv = [resolve_executable(fault.command[0]), *fault.command[1:]]
+        proc = await asyncio.create_subprocess_exec(*argv)
+        code = await proc.wait()
+        entry = {"label": fault.label, "at_s": fault.at_s, "fired_s": fired,
+                  "done_s": time.monotonic() - started, "exit": code}  # fmt: skip
+        with log_path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(entry) + "\n")
+        log.info("bench.fault", run=label, **entry)
 
 
 def _run_commands(commands: list[list[str]]) -> None:
@@ -145,9 +165,14 @@ async def run_experiment(
                     label = f"{variant}-{workload}-rate{rate:g}-rep{rep}"
                     await asyncio.to_thread(_run_commands, exp.between_runs)
                     async with system_under_test(exp, variant, out, label) as target:
-                        records = await replay(
-                            trace, RunConfig(target=target, seed=seed), transport=transport
-                        )
+                        faults = asyncio.create_task(inject_faults(exp.faults, out, label))
+                        try:
+                            records = await replay(
+                                trace, RunConfig(target=target, seed=seed), transport=transport
+                            )
+                        finally:
+                            faults.cancel()
+                            await asyncio.gather(faults, return_exceptions=True)
                     meta: dict[str, str | int | float] = {
                         "experiment": exp.name, "variant": variant, "workload": workload,
                         "rate": rate, "rep": rep, "seed": seed, "warmup_s": exp.warmup_s,

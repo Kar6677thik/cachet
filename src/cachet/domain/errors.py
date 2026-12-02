@@ -46,5 +46,9 @@ class TokenizationError(CachetError):
     """A request's prompt could not be rendered or tokenized; it is routed without prefix info."""
 
 
+class DiscoveryError(CachetError):
+    """The replica list could not be fetched; the router keeps its previous list."""
+
+
 class MetricsUnavailableError(CachetError):
     """A replica's metrics could not be fetched or parsed; the sample is treated as missing."""
