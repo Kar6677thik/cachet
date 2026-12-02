@@ -171,6 +171,11 @@ class ProxyCompletion:
             self.telemetry.route_decided(
                 self.policy.name, view.id, self.clock.monotonic() - started
             )
+            if request.route.blocks:
+                matched = request.route.matches.get(view.id, 0)
+                self.telemetry.prefix_estimated(
+                    self.policy.name, matched / len(request.route.blocks)
+                )
             self.registry.acquire(view.id)
             try:
                 return await self._open(view, request)
