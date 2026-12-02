@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Rejects commit messages with co-author trailers or tool attribution (authorship rules)
+# or the Conventional Commits format (section 2). Installed by `make setup`.
+set -euo pipefail
+
+msg_file="$1"
+body="$(grep -v '^#' "$msg_file" || true)"
+
+forbidden='co-authored-by|generated with|claude|anthropic|copilot|chatgpt|openai codex|ai-generated'
+if grep -Eiq "$forbidden" <<<"$body"; then
+    echo "commit-msg: message contains a forbidden attribution or tool mention:" >&2
+    grep -Ein "$forbidden" <<<"$body" >&2
+    exit 1
+fi
+
+subject="$(head -n1 <<<"$body")"
+types='feat|fix|perf|exp|docs|chore|test|refactor|build|ci|style|revert'
+if ! grep -Eq "^(${types})(\([a-z0-9._/-]+\))?!?: .+" <<<"$subject" \
+    && ! grep -Eq '^(Merge|Revert|fixup!|squash!) ' <<<"$subject"; then
+    echo "commit-msg: subject must follow Conventional Commits, e.g. 'feat(router): add scorer'" >&2
+    echo "  got: ${subject}" >&2
+    exit 1
+fi

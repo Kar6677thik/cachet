@@ -1,0 +1,36 @@
+# environments and secrets
+.venv/
+.env
+*.env.local
+
+# python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# tooling caches
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.hypothesis/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# model weights and downloaded datasets are never committed
+models/
+data/
+*.gguf
+
+# scratch output; committed results live under results/<experiment>/<timestamp>/
+tmp/
+.audit-requirements.txt
+
+# editors / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
