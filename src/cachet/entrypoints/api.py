@@ -16,6 +16,7 @@ from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from starlette.types import Receive, Scope, Send
 
 from cachet.adapters.tracing import extract_context
+from cachet.application.admission import Priority
 from cachet.application.monitoring import run_every
 from cachet.application.proxy import CompletionRequest, CompletionSession
 from cachet.bootstrap import Container
@@ -67,7 +68,7 @@ class SessionResponse(StreamingResponse):
             self._span.end()
 
 
-def create_app(container_factory: ContainerFactory) -> FastAPI:  # noqa: C901 - route closures
+def create_app(container_factory: ContainerFactory) -> FastAPI:  # noqa: C901, PLR0915 - closures
     """Build the ASGI app. The container (and its background loops) live for the app's lifespan."""
 
     @asynccontextmanager
@@ -76,6 +77,8 @@ def create_app(container_factory: ContainerFactory) -> FastAPI:  # noqa: C901 - 
             app.state.container = container
             stop = asyncio.Event()
             monitor, timeouts = container.monitor, container.settings.timeouts
+            if container.membership is not None:
+                await container.membership.refresh()
             await monitor.probe_all()
             tasks = [
                 asyncio.create_task(run_every(timeouts.health_interval_s, monitor.probe_all, stop)),
@@ -83,6 +86,11 @@ def create_app(container_factory: ContainerFactory) -> FastAPI:  # noqa: C901 - 
                     run_every(timeouts.scrape_interval_s, monitor.scrape_all, stop)
                 ),
             ]
+            if container.membership is not None:
+                interval = container.settings.discovery.interval_s
+                tasks.append(
+                    asyncio.create_task(run_every(interval, container.membership.refresh, stop))
+                )
             log.info("cachet.start", policy=container.settings.routing.policy)
             try:
                 yield
@@ -134,6 +142,7 @@ def create_app(container_factory: ContainerFactory) -> FastAPI:  # noqa: C901 - 
             received_at=received_at,
             headers=forwarded,
             route=container.planner.plan(request.url.path, payload),
+            priority=Priority.parse(request.headers.get("x-cachet-priority")),
         )
         try:
             with trace.use_span(span, end_on_exit=False):
