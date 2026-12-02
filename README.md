@@ -4,7 +4,29 @@ A KV-cache-aware load balancer for LLM inference replicas. Cachet routes each Op
 request to the replica most likely to already hold its prompt prefix in cache, while keeping
 queues balanced across replicas of unequal speed and shedding load it can't serve in time.
 
-> **Status: M0 (skeleton).** No routing code or results yet. See the [roadmap](docs/roadmap.md).
+> **Status:** the router, load generator, policies, admission control, failure injection, auto-tuner
+> and deployment manifests are implemented and tested (M0–M6 code). **No benchmark results yet:**
+> the measurement runs are moving to GPU notebooks. See the [roadmap](docs/roadmap.md).
+
+## What is implemented
+
+- **OpenAI-compatible streaming proxy** (`/v1/chat/completions`, `/v1/completions`, SSE and JSON),
+  with bounded timeouts and at most one retry, only before the first byte.
+- **Prefix index:** prompts are rendered with the model's own chat template, tokenized with its
+  own tokenizer (token counts verified identical to llama-server's), cut into 16-token blocks,
+  hash-chained, and tracked per replica in an LRU sized to that replica's cache.
+- **Routing policies** behind one strategy interface: `round_robin`, `random`, `least_requests`,
+  `consistent_hash` with bounded loads, and `weighted_scorer` (prefix, queue and KV scorers;
+  load compared per unit of replica capacity).
+- **Admission control:** a bounded priority queue with 429 + Retry-After; batch traffic shed first.
+- **Resilience:** active health checks, passive outlier ejection with backoff, a defined degraded
+  mode for stale or missing metrics; fault injection (kill, slow, stale metrics) for experiments.
+- **Load generator** (`loadgen`): open-loop Poisson arrivals, agentic, no-sharing and multi-turn
+  chat workloads, one Parquet row per request, run manifests with git commit and hardware.
+- **Auto-tuner:** a trace-driven pool simulator that reuses the router's own policies, searched
+  with Optuna, validated on held-out traces.
+- **Deployment:** kustomize manifests (probes, limits, PDB, default-deny NetworkPolicy,
+  EndpointSlice discovery), Grafana dashboard, Prometheus metrics, OpenTelemetry traces.
 
 ## Problem
 
@@ -55,7 +77,18 @@ make check   # lint, strict types, tests with the coverage gate
 make help    # every target
 ```
 
-`make up` (start replicas and router) arrives in M1, and `make bench EXP=…` in M2.
+Run a router against a fake replica:
+
+```bash
+uv run cachet stub-backend --port 9001 &
+printf 'replicas:
+  - {id: r0, url: "http://127.0.0.1:9001", slots: 4}
+' > /tmp/cachet.yaml
+uv run cachet serve --config /tmp/cachet.yaml
+```
+
+Experiments are YAML matrices in `experiments/`, run with `loadgen bench <file>`; tables and plots
+come from `analysis/` scripts reading the raw Parquet.
 
 ## Results
 
@@ -67,9 +100,11 @@ together with its command, commit, config, seed and hardware manifest.
 - [ADR-0001: Clean architecture with ports, strategies and one composition root](docs/adr/0001-clean-architecture.md)
 - [ADR-0002: llama.cpp `llama-server` as the inference engine](docs/adr/0002-llama-cpp-backend.md)
 - [ADR-0003: Single-laptop testbed with a heterogeneous replica pool](docs/adr/0003-laptop-testbed.md)
+- [ADR-0004: Run the benchmark stack natively on Windows, develop in WSL2](docs/adr/0004-native-windows-benchmark-stack.md)
 
 ## Limitations
 
+- Nothing has been measured yet beyond short pilots, which are not results.
 - Single node: one laptop (Intel Core Ultra 5 225H, 14.9 GiB RAM), no discrete GPU. Replicas,
   router and load generator share the machine. CPU pinning limits interference but can't remove it.
 - Small model (Qwen2.5-0.5B-Instruct, Q4_K_M): results are relative speedups over round-robin,
