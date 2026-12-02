@@ -1,0 +1,38 @@
+# Default deny for the namespace, then explicit allows for the router.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress", "Egress"]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cachet-router
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: cachet
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - ports:
+        - {protocol: TCP, port: 8080}   # clients and Prometheus
+  egress:
+    - ports:                            # replicas (llama-server); see replicas.yaml
+        - {protocol: TCP, port: 9100}
+        - {protocol: TCP, port: 9101}
+        - {protocol: TCP, port: 9102}
+        - {protocol: TCP, port: 9103}
+    - ports:                            # API server, for EndpointSlice discovery
+        - {protocol: TCP, port: 443}
+        - {protocol: TCP, port: 6443}
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}

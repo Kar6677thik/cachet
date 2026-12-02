@@ -1,0 +1,27 @@
+# The router discovers replicas from EndpointSlices; it needs read access to them and nothing else.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cachet
+automountServiceAccountToken: true
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cachet-discovery
+rules:
+  - apiGroups: ["discovery.k8s.io"]
+    resources: ["endpointslices"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cachet-discovery
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: cachet-discovery
+subjects:
+  - kind: ServiceAccount
+    name: cachet
