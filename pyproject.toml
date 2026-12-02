@@ -16,7 +16,7 @@ dependencies = [
 cachet = "cachet.entrypoints.cli:main"
 
 [build-system]
-requires = ["uv_build>=0.13.7,<0.14"]
+requires = ["uv_build>=0.13.10,<0.14"]
 build-backend = "uv_build"
 
 [tool.uv]
@@ -27,7 +27,7 @@ members = ["loadgen"]
 
 [dependency-groups]
 dev = [
-    "hypothesis==6.170.23",
+    "hypothesis==6.170.24",
     "mypy==2.4.1",
     "pip-audit==2.10.1",
     "pre-commit==4.7.0",
