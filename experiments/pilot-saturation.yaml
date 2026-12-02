@@ -1,0 +1,33 @@
+# PILOT, not a result: a short round-robin rate sweep to place the load levels of the real
+# experiments relative to pool saturation (design.md, section 3.3). One repetition, short window.
+name: pilot-saturation
+description: Round-robin rate sweep on the agentic workload to find pool saturation.
+router:
+  command: [".venv-win/Scripts/python.exe", "-m", "cachet", "serve", "--config", "{config}", "--port", "{port}"]
+  port: 8080
+  affinity_mask: 0xC00          # P-cores 10, 11
+  base: &pool
+    log_json: true
+    log_level: WARNING
+    replicas:
+      - {id: gpu0, url: "http://127.0.0.1:9100", slots: 4, cache_tokens: 14000}
+      - {id: p0, url: "http://127.0.0.1:9101", slots: 4, cache_tokens: 14000}
+      - {id: e0, url: "http://127.0.0.1:9102", slots: 4, cache_tokens: 14000}
+      - {id: e1, url: "http://127.0.0.1:9103", slots: 4, cache_tokens: 14000}
+    routing:
+      seed: 7
+      tokenizer: {kind: hf, path: models/qwen2.5-0.5b-instruct}
+variants:
+  round_robin: {routing: {policy: round_robin}}
+workloads:
+  agentic:
+    kind: agentic
+    params: {n_prompts: 32, system_words: 700, user_words: 30, max_tokens: 16}
+rates: [0.25, 0.5, 1.0]
+reps: 1
+duration_s: 150
+warmup_s: 30
+seed: 3
+replica_urls: ["http://127.0.0.1:9100", "http://127.0.0.1:9101", "http://127.0.0.1:9102", "http://127.0.0.1:9103"]
+between_runs:
+  - [powershell.exe, -NoProfile, -ExecutionPolicy, Bypass, -File, deploy/local/replicas.ps1, restart]
