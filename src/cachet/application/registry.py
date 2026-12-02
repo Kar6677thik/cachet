@@ -4,6 +4,7 @@ from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 
 from cachet.application.ports import Clock
+from cachet.domain.outlier import OutlierDetector
 from cachet.domain.replica import Health, MetricsSample, Replica, ReplicaView
 
 
@@ -39,10 +40,12 @@ class ReplicaRegistry:
         *,
         staleness_s: float,
         thresholds: HealthThresholds | None = None,
+        outliers: OutlierDetector | None = None,
     ) -> None:
         self._clock = clock
         self._staleness_s = staleness_s
         self._thresholds = thresholds or HealthThresholds()
+        self._outliers = outliers
         self._entries: dict[str, _Entry] = {}
 
     # ------------------------------------------------------------------ membership
@@ -57,14 +60,30 @@ class ReplicaRegistry:
                 self._entries[rid] = _Entry(replica)
             else:
                 entry.replica = replica
+        if self._outliers is not None:
+            self._outliers.set_replicas(set(incoming))
 
     def replicas(self) -> list[Replica]:
         """All known replicas, in id order."""
         return [self._entries[rid].replica for rid in sorted(self._entries)]
 
     def health(self, replica_id: str) -> Health:
-        """Current health of one replica."""
-        return self._entries[replica_id].health
+        """Current health of one replica (EJECTED while serving an outlier ejection)."""
+        entry = self._entries[replica_id]
+        if entry.health is Health.HEALTHY and self._is_ejected(replica_id):
+            return Health.EJECTED
+        return entry.health
+
+    def _is_ejected(self, replica_id: str) -> bool:
+        return self._outliers is not None and self._outliers.is_ejected(
+            replica_id, self._clock.monotonic()
+        )
+
+    def report_outcome(self, replica_id: str, *, ok: bool) -> bool:
+        """Feed a request outcome to outlier detection; True if it ejected the replica."""
+        if self._outliers is None or replica_id not in self._entries:
+            return False
+        return self._outliers.record(replica_id, ok=ok, now=self._clock.monotonic())
 
     # ------------------------------------------------------------------ health
     def report_probe(self, replica_id: str, *, healthy: bool) -> Health:
@@ -127,7 +146,7 @@ class ReplicaRegistry:
         views = []
         for rid in sorted(self._entries):
             entry = self._entries[rid]
-            if entry.health is not Health.HEALTHY or rid in exclude:
+            if entry.health is not Health.HEALTHY or rid in exclude or self._is_ejected(rid):
                 continue
             age = self.metrics_age(rid)
             fresh = entry.metrics if age is not None and age <= self._staleness_s else None
@@ -136,4 +155,8 @@ class ReplicaRegistry:
 
     def is_ready(self) -> bool:
         """True if at least one replica can take traffic."""
-        return any(e.health is Health.HEALTHY for e in self._entries.values())
+        return bool(self.routable_views())
+
+    def total_capacity(self) -> float:
+        """Sum of slots of routable replicas: what admission control may dispatch into."""
+        return float(sum(v.slots for v in self.routable_views()))

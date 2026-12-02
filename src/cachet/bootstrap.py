@@ -9,18 +9,22 @@ import httpx
 from opentelemetry import trace
 from prometheus_client import CollectorRegistry
 
+from cachet.adapters.faults import FreezingMetricsSource
 from cachet.adapters.httpx_backend import HttpHealthProbe, HttpxBackend
+from cachet.adapters.k8s_discovery import KubernetesDiscovery
 from cachet.adapters.llamacpp_metrics import LlamaCppMetricsSource
 from cachet.adapters.prometheus_telemetry import PrometheusTelemetry
 from cachet.adapters.system_clock import SystemClock
 from cachet.adapters.tokenizers import CharTokenizer, HfChatTokenizer
 from cachet.adapters.tracing import build_tracer_provider, tracer_from
-from cachet.application.monitoring import ReplicaMonitor
-from cachet.application.ports import Clock, Tokenizer
+from cachet.application.admission import AdmissionController, AdmissionLimits
+from cachet.application.monitoring import MembershipRefresher, ReplicaMonitor
+from cachet.application.ports import Clock, MetricsSource, Tokenizer
 from cachet.application.prefix import PrefixPlanner
 from cachet.application.proxy import ProxyCompletion, ProxyLimits
 from cachet.application.registry import ReplicaRegistry
 from cachet.config import PolicyName, RoutingConfig, Settings, TokenizerConfig
+from cachet.domain.outlier import OutlierDetector, OutlierPolicy
 from cachet.domain.prefix import PrefixIndex
 from cachet.domain.replica import Replica
 from cachet.domain.routing import (
@@ -93,6 +97,7 @@ class Container:
     proxy: ProxyCompletion
     planner: PrefixPlanner
     monitor: ReplicaMonitor
+    membership: MembershipRefresher | None
     telemetry: PrometheusTelemetry
     metrics_registry: CollectorRegistry
     tracer: trace.Tracer
@@ -150,7 +155,21 @@ async def build_container(
         transport=transport, timeout=httpx.Timeout(timeouts.health_timeout_s)
     )
 
-    registry = ReplicaRegistry(clock, staleness_s=timeouts.staleness_s)
+    outliers = None
+    if settings.outliers.enabled:
+        o = settings.outliers
+        outliers = OutlierDetector(
+            OutlierPolicy(
+                consecutive_failures=o.consecutive_failures,
+                error_rate=o.error_rate,
+                window_s=o.window_s,
+                min_requests=o.min_requests,
+                base_ejection_s=o.base_ejection_s,
+                max_ejection_s=o.max_ejection_s,
+                max_ejected_fraction=o.max_ejected_fraction,
+            )
+        )
+    registry = ReplicaRegistry(clock, staleness_s=timeouts.staleness_s, outliers=outliers)
     registry.set_replicas(Replica(r.id, r.url, r.slots, r.speed) for r in settings.replicas)
     policy = build_policy(settings.routing, rng)
     planner = PrefixPlanner(
@@ -161,6 +180,20 @@ async def build_container(
         telemetry=telemetry,
     )
     planner.set_capacities({r.id: r.cache_tokens for r in settings.replicas})
+    admission = None
+    if settings.admission.enabled:
+        a = settings.admission
+        admission = AdmissionController(
+            limits=AdmissionLimits(
+                max_queue=a.max_queue,
+                max_wait_s=a.max_wait_s,
+                oversubscription=a.oversubscription,
+                batch_shed_fraction=a.batch_shed_fraction,
+            ),
+            capacity=registry.total_capacity,
+            clock=clock,
+            telemetry=telemetry,
+        )
     proxy = ProxyCompletion(
         registry=registry,
         policy=policy,
@@ -174,17 +207,42 @@ async def build_container(
             max_retries=settings.routing.max_retries,
         ),
         on_first_byte=lambda rid, request: planner.record(rid, request.route),
+        admission=admission,
     )
+    metrics_source: MetricsSource | None = None
+    if settings.scrape_metrics:
+        metrics_source = LlamaCppMetricsSource(control_client, clock)
+        if settings.faults.metrics_stale_after_s is not None:
+            metrics_source = FreezingMetricsSource(
+                metrics_source, clock, settings.faults.metrics_stale_after_s
+            )
     monitor = ReplicaMonitor(
         registry=registry,
         probe=HttpHealthProbe(control_client),
-        metrics=LlamaCppMetricsSource(control_client, clock) if settings.scrape_metrics else None,
+        metrics=metrics_source,
         clock=clock,
         telemetry=telemetry,
         probe_timeout_s=timeouts.health_timeout_s,
         scrape_timeout_s=timeouts.scrape_timeout_s,
         on_recovered=planner.forget,
     )
+    discovery_client: httpx.AsyncClient | None = None
+    membership = None
+    if settings.discovery.kind == "kubernetes":
+        d = settings.discovery
+        discovery_client = KubernetesDiscovery.in_cluster_client(d.timeout_s)
+        membership = MembershipRefresher(
+            discovery=KubernetesDiscovery(
+                discovery_client,
+                namespace=d.namespace,
+                service=d.service,
+                port_name=d.port_name,
+                default_slots=d.default_slots,
+                default_cache_tokens=d.default_cache_tokens,
+            ),
+            registry=registry,
+            planner=planner,
+        )
     try:
         yield Container(
             settings=settings,
@@ -193,6 +251,7 @@ async def build_container(
             proxy=proxy,
             planner=planner,
             monitor=monitor,
+            membership=membership,
             telemetry=telemetry,
             metrics_registry=metrics_registry,
             tracer=tracer,
@@ -200,5 +259,7 @@ async def build_container(
     finally:
         await proxy_client.aclose()
         await control_client.aclose()
+        if discovery_client is not None:
+            await discovery_client.aclose()
         if provider is not None:
             provider.shutdown()
