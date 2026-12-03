@@ -84,6 +84,7 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "src/cachet/entrypoints/cli.py" = ["PLR0913", "PLR0917", "FBT001", "FBT002"]  # CLI options
+"loadgen/src/loadgen/cli.py" = ["PLR0913", "PLR0917"]  # CLI options
 "analysis/**" = ["INP001", "T201"]  # standalone scripts
 "deploy/**" = ["INP001"]
 "deploy/kaggle/**" = [  # notebook scripts run once on a throwaway VM

@@ -4,7 +4,7 @@ import asyncio
 import logging
 import sys
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated
 
 import structlog
 import typer
@@ -33,15 +33,34 @@ def _configure_logging() -> None:
 
 @cli.command()
 def trace(
-    workload: Annotated[Literal["agentic", "nosharing"], typer.Option()],
+    workload: Annotated[str, typer.Option(help="agentic or nosharing, or a workload name")],
     rate: Annotated[float, typer.Option(min=0)],
     duration: Annotated[float, typer.Option(min=0)],
     out: Annotated[Path, typer.Option()],
     seed: Annotated[int, typer.Option()] = 1,
+    experiment: Annotated[
+        Path | None,
+        typer.Option(exists=True, dir_okay=False, help="take the named workload from this file"),
+    ] = None,
 ) -> None:
-    """Generate a synthetic trace file (chat traces come from experiment files)."""
+    """Generate a trace file: a default workload, or one defined in an experiment file.
+
+    With ``--experiment``, the trace uses exactly the workload parameters the experiment ran
+    (how tuning traces match the measured workload).
+    """
     _configure_logging()
-    built = WorkloadConfig(kind=workload).build(rate, duration, seed)
+    if experiment is not None:
+        exp, _raw = load_experiment(experiment)
+        if workload not in exp.workloads:
+            msg = f"{experiment} has no workload {workload!r} (has {sorted(exp.workloads)})"
+            raise typer.BadParameter(msg)
+        config = exp.workloads[workload]
+    elif workload in {"agentic", "nosharing"}:
+        config = WorkloadConfig.model_validate({"kind": workload})
+    else:
+        msg = "without --experiment, --workload must be agentic or nosharing"
+        raise typer.BadParameter(msg)
+    built = config.build(rate, duration, seed)
     write_trace(built, out)
     log.info(
         "trace.written",
