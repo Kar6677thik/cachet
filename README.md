@@ -6,8 +6,9 @@ queues balanced across replicas of unequal speed and shedding load it can't serv
 
 > **Status:** the router, load generator, policies, admission control, failure injection, auto-tuner
 > and deployment manifests are implemented and tested (M0–M6 code). The first measurement session
-> (3 vLLM replicas on Kaggle's 2× T4) is in [Results](#results); the auto-tuner has not been run on
-> real data yet. See the [roadmap](docs/roadmap.md).
+> (3 vLLM replicas on Kaggle's 2× T4) is in [Results](#results). The simulator has been
+> calibrated on it and the auto-tuner run, with a null result. A second session is planned. See
+> the [roadmap](docs/roadmap.md).
 
 ## What is implemented
 
@@ -136,6 +137,20 @@ Cells are the median across repetitions, with [min–max]. The full tables and c
   so nothing was shed with admission control on or off.
   ([raw data](results/k-admission/20261202T220312Z))
 
+**Simulator and auto-tuning** ([details](docs/results/simulator-and-tuning.md)):
+- **Calibration.** The simulator was calibrated on the round-robin runs. Before it fitted
+  vLLM, it needed three model changes: a shared block cache, a fixed per-request overhead and
+  shared-GPU prefill.
+- **Accuracy.** Replaying every real run's exact trace (100% of prompt token counts matched),
+  it orders all 17 pairs of policies that the real runs clearly separate the same way. Its
+  absolute p95 is typically within ±20%, but it is up to 54% optimistic for high-hit-rate tails
+  at high load.
+- **Tuning found nothing.** On the measured workload, 194 of 200 trials tied with the hand-set
+  3:3:2. On a harder workload that overflows the cache, the tuned weights beat 3:3:2 on the
+  training trace but lost on held-out traces. What matters in simulation is having a load term
+  at all, not its exact weight. Session 2 tests that on real replicas, with the simulator's
+  predictions recorded beforehand.
+
 **How the load levels were chosen.** Load levels are fractions of round-robin saturation. A
 pilot sweep at the start of the session measures it, using a rule fixed in advance
 ([`analysis/saturation.py`](analysis/saturation.py)). The pilot points were 2, 4, 8, … req/s.
@@ -165,8 +180,8 @@ puts the "overload" levels near capacity rather than clearly past it.
   admission control in particular, is not yet demonstrated.
 - **Failure tests are mild.** Replica termination is graceful (SIGTERM) at low load. The
   slow-replica fault has no GPU equivalent on this testbed and was not run.
-- **Tuning is untested on real data.** The auto-tuner and simulator have only run on synthetic
-  traces; weights tuned on real data have not been validated on real replicas.
+- **The simulator is approximate.** It ranks configurations correctly against session 1 but
+  is optimistic about tails at high load, and it has no model of faults or stale metrics.
 - **Laptop testbed unused.** The laptop pool ([ADR-0003](docs/adr/0003-laptop-testbed.md)) is
   documented and runnable but is not the source of any reported number.
 

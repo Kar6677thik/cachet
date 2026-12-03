@@ -1,0 +1,11 @@
+admission:
+  enabled: true
+  max_queue: 64
+  max_wait_s: 2.0
+  oversubscription: 1.5
+routing:
+  policy: weighted_scorer
+  weights:
+    kv: 2.0
+    prefix: 3.0
+    queue: 3.0
