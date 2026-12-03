@@ -1,5 +1,6 @@
 import math
 import random
+from dataclasses import replace
 
 import pytest
 
@@ -124,3 +125,50 @@ def test_simulation_is_deterministic_and_helpers_handle_empty_input() -> None:
     assert sim(pool, "ws").run(reqs) == sim(pool, "ws").run(reqs)
     assert math.isnan(p95_ttft([]))
     assert shed_rate([]) == 0.0
+
+
+def test_results_record_when_each_request_arrived() -> None:
+    turns = [req("a", 1.0, 1, turn=0), req("a", 1.0, 1, n_blocks=12, turn=1, think=2.0)]
+    served = sim([replica()]).run(turns)
+    # turn 1 arrives after turn 0 ends (1.0 + 1.6 prefill + 0.1 decode) plus 2.0 s think time
+    assert [r.arrived_s for r in served] == pytest.approx([1.0, 1.0 + 1.7 + 2.0])
+    shed = sim(
+        [replica(slots=1)],
+        admission=AdmissionModel(max_queue=1, max_wait_s=100, oversubscription=1.0),
+    ).run([req(f"c{i}", 0.5, prefix=i) for i in range(3)])
+    assert {r.arrived_s for r in shed if r.shed} == {0.5}
+
+
+def vllm_replica(rid: str = "r0", cache_blocks: int = 100, device: str = "") -> ReplicaModel:
+    return replace(replica(rid, slots=4), cache="blocks", host_cache_tokens=cache_blocks * BS,
+                   device=device)  # fmt: skip
+
+
+def test_block_cache_reuses_shared_prefixes_across_running_requests() -> None:
+    results = by_conv(sim([vllm_replica()]).run([req("a", 0.0, 1), req("b", 0.0, 1)]))
+    # b starts while a is still running; in vLLM a's blocks are already cached and shareable
+    assert results["b"].cached_tokens == 160
+
+
+def test_block_cache_evicts_prefix_tails_before_roots() -> None:
+    reqs = [req("a", 0.0, 1), req("b", 5.0, 2), req("c", 10.0, 1)]
+    results = by_conv(sim([vllm_replica(cache_blocks=15)]).run(reqs))
+    # 20 blocks into 15: the 5 evicted are the tail of a's prefix, so c still reuses its root half
+    assert results["c"].cached_tokens == 5 * BS
+
+
+def test_replicas_on_one_device_share_its_prefill() -> None:
+    reqs = [req("a", 0.0, 1), req("b", 0.0, 2)]
+    apart = by_conv(
+        sim([vllm_replica("r0", device="g0"), vllm_replica("r1", device="g1")]).run(reqs)
+    )
+    shared = by_conv(
+        sim([vllm_replica("r0", device="g0"), vllm_replica("r1", device="g0")]).run(reqs)
+    )
+    assert [apart["a"].ttft_s, apart["b"].ttft_s] == pytest.approx([1.6, 1.6])
+    assert sorted([shared["a"].ttft_s or 0, shared["b"].ttft_s or 0]) == pytest.approx([1.6, 3.2])
+
+
+def test_fixed_overhead_is_added_to_every_first_token() -> None:
+    (result,) = sim([replace(replica(), ttft_overhead_s=0.1)]).run([req("a", 0.0, 1)])
+    assert result.ttft_s == pytest.approx(1.6 + 0.1)
