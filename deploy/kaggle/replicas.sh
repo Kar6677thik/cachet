@@ -65,7 +65,12 @@ case "${1:-}" in
     ;;
   stop) for spec in "${POOL[@]}"; do stop_one "$spec"; done ;;
   kill)
-    for spec in "${POOL[@]}"; do [ "$(field "$spec" 0)" = "${2:-}" ] && stop_one "$spec"; done
+    # SIGTERM (graceful), not SIGKILL: a hard kill can orphan vLLM's engine process with its GPU
+    # memory still allocated, and the restart in `ensure` would then fail.
+    for spec in "${POOL[@]}"; do
+      if [ "$(field "$spec" 0)" = "${2:-}" ]; then stop_one "$spec"; exit 0; fi
+    done
+    echo "no replica named '${2:-}'" >&2; exit 2
     ;;
   ensure)
     # restart any replica that is down (e.g. after a kill fault), then cold caches everywhere
