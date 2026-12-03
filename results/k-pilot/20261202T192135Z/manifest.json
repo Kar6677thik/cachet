@@ -1,0 +1,122 @@
+{
+  "argv": [
+    "/tmp/cachet/loadgen/src/loadgen/__main__.py",
+    "bench",
+    "experiments/kaggle/k-pilot.yaml",
+    "--results",
+    "/kaggle/working/results"
+  ],
+  "config": {
+    "between_runs": [
+      [
+        "bash",
+        "deploy/kaggle/replicas.sh",
+        "ensure"
+      ]
+    ],
+    "description": "Round-robin rate sweep to measure pool saturation (rule in analysis/saturation.py).",
+    "duration_s": 60,
+    "name": "k-pilot",
+    "rates": [
+      2,
+      4,
+      8,
+      12,
+      16,
+      24,
+      32
+    ],
+    "reps": 1,
+    "router": {
+      "base": {
+        "log_json": true,
+        "log_level": "WARNING",
+        "replicas": [
+          {
+            "cache_tokens": 16384,
+            "id": "g1",
+            "slots": 16,
+            "url": "http://127.0.0.1:8001"
+          },
+          {
+            "cache_tokens": 16384,
+            "id": "g0a",
+            "slots": 8,
+            "url": "http://127.0.0.1:8002"
+          },
+          {
+            "cache_tokens": 16384,
+            "id": "g0b",
+            "slots": 8,
+            "url": "http://127.0.0.1:8003"
+          }
+        ],
+        "routing": {
+          "seed": 7,
+          "tokenizer": {
+            "kind": "hf",
+            "path": "/tmp/models/qwen2.5-1.5b-instruct"
+          }
+        }
+      },
+      "command": [
+        ".venv/bin/python",
+        "-m",
+        "cachet",
+        "serve",
+        "--config",
+        "{config}",
+        "--port",
+        "{port}"
+      ],
+      "port": 8080
+    },
+    "seed": 11,
+    "variants": {
+      "round_robin": {
+        "routing": {
+          "policy": "round_robin"
+        }
+      }
+    },
+    "warmup_s": 15,
+    "workloads": {
+      "agentic": {
+        "kind": "agentic",
+        "params": {
+          "max_tokens": 16,
+          "n_prompts": 24,
+          "system_words": 1500,
+          "user_words": 30
+        }
+      }
+    }
+  },
+  "created_utc": "2026-12-02T19:21:35.169968+00:00",
+  "finished_utc": "2026-12-02T19:34:03.030412+00:00",
+  "git": {
+    "dirty": false,
+    "head": "79dfd6d3c92f8822b8315c34a0512943d695a73b"
+  },
+  "host": {
+    "cpu_model": "Intel(R) Xeon(R) CPU @ 2.00GHz",
+    "logical_cpus": 4,
+    "machine": "x86_64",
+    "mem_total_kib": 32869296,
+    "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+    "windows_battery_status": null,
+    "windows_power_scheme": null
+  },
+  "packages": {
+    "cachet": "0.0.0",
+    "cachet-loadgen": "0.0.0",
+    "fastapi": "0.165.0",
+    "httpx": "0.29.0",
+    "numpy": "2.5.5",
+    "pyarrow": "26.0.1",
+    "uvicorn": "0.55.0"
+  },
+  "python": "3.12.3 (main, Aug 31 2026, 10:18:26) [GCC 13.3.0]",
+  "replicas": {},
+  "saturation_rps": null
+}

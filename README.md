@@ -5,8 +5,9 @@ request to the replica most likely to already hold its prompt prefix in cache, w
 queues balanced across replicas of unequal speed and shedding load it can't serve in time.
 
 > **Status:** the router, load generator, policies, admission control, failure injection, auto-tuner
-> and deployment manifests are implemented and tested (M0–M6 code). **No benchmark results yet:**
-> the measurement runs are moving to GPU notebooks. See the [roadmap](docs/roadmap.md).
+> and deployment manifests are implemented and tested (M0–M6 code). The first measurement session
+> (3 vLLM replicas on Kaggle's 2× T4) is in [Results](#results); the auto-tuner has not been run on
+> real data yet. See the [roadmap](docs/roadmap.md).
 
 ## What is implemented
 
@@ -92,8 +93,56 @@ come from `analysis/` scripts reading the raw Parquet.
 
 ## Results
 
-None yet. Every number added here will link to raw data in `results/<experiment>/<timestamp>/`
-together with its command, commit, config, seed and hardware manifest.
+One session on 2026-12-02. Setup:
+- Three vLLM 0.33.0 replicas of Qwen2.5-1.5B-Instruct (fp16) on a Kaggle VM with 2× Tesla T4 and
+  4 vCPUs. `g1` has one GPU to itself (16 sequences); `g0a` and `g0b` share the other (8 each).
+  Every replica's KV cache is capped at 16,384 tokens.
+- Router and load generator run on the same VM.
+- Commit `79dfd6d`. Prefix caches are emptied before every run.
+- Agentic workload: 24 shared ~1,800-token prompts, open-loop Poisson arrivals, 120 s runs after
+  a 30 s warm-up, 3 repetitions.
+
+Cells are the median across repetitions, with [min–max]. The full tables and caveats are in
+[docs/results/kaggle-session-1.md](docs/results/kaggle-session-1.md).
+
+**Routing policy vs round-robin, p95 time to first token** ([raw data](results/k-policies/20261202T194302Z)):
+
+| offered load | round_robin | least_requests | consistent_hash | weighted_scorer (3:3:2) | prefix-cache hit rate, scorer vs RR |
+|---|---|---|---|---|---|
+| 1.0 req/s | 1366 ms [1331–1373] | 1256 [1030–1302] | 760 [741–889] | **651 [588–718]** (−52.3%) | 89.1% vs 43.2% |
+| 1.6 req/s | 1407 ms [1372–1950] | 1353 [1270–1491] | 812 [764–817] | **248 [183–360]** (−82.4%) | 93.5% vs 40.5% |
+| 2.2 req/s | 2327 ms [1975–2470] | 1473 [1377–1670] | 871 [735–1335] | **267 [194–387]** (−88.5%) | 96.1% vs 44.0% |
+
+![p95 TTFT by policy](results/k-policies/20261202T194302Z/plots/ttft_p95-agentic.png)
+
+**Other experiments:**
+- **Router overhead.** With one replica at 0.2 req/s, routing added +4.1 ms p50 and +10.0 ms p95
+  TTFT over direct requests. Each repetition has only ~30 requests, so the p95 is noisy.
+  ([raw data](results/k-overhead/20261202T193407Z))
+- **No shared prefixes (control).** p95 was 1307 ms with round-robin and 1308 ms with the
+  weighted scorer: no gain and no harm when there is nothing to cache.
+  ([raw data](results/k-control/20261202T205618Z))
+- **Scorer weights** (Zipf-skewed prompt popularity, 1.6 req/s). Prefix-only (1:0:0), 3:3:2 and
+  3:5:2 all cut p95 by 40.8–43.5% against round-robin's 1033 ms, with overlapping ranges. On this
+  workload the queue and KV terms add nothing measurable over prefix affinity.
+  ([raw data](results/k-weights/20261202T210819Z))
+- **Replica termination.** `g0a` was stopped (SIGTERM) 40 s into each run at 1.0 req/s. All 6
+  runs had 0 errors, and no request went to `g0a` afterwards. At this load there were few or no
+  requests in flight on `g0a` when it stopped, so this shows clean failover, not crash recovery
+  under load. ([raw data](results/k-kill/20261202T213241Z))
+- **Stale metrics** (frozen after 40 s, 1.6 req/s). No measurable effect: p95 was 601 ms with
+  fresh metrics and 596 ms with stale ones. ([raw data](results/k-stale/20261202T215001Z))
+- **Admission control at 3.0 req/s.** Inconclusive. The cache-aware pool kept up at this rate,
+  so nothing was shed with admission control on or off.
+  ([raw data](results/k-admission/20261202T220312Z))
+
+**How the load levels were chosen.** Load levels are fractions of round-robin saturation. A
+pilot sweep at the start of the session measures it, using a rule fixed in advance
+([`analysis/saturation.py`](analysis/saturation.py)). The pilot points were 2, 4, 8, … req/s.
+Round-robin kept up at 2 (2.08 achieved) but not at 4 (3.02 achieved), so the measured value of
+2.0 req/s is a lower bound. True round-robin capacity lies between 2 and about 3 req/s, which
+puts the "overload" levels near capacity rather than clearly past it.
+([raw data](results/k-pilot/20261202T192135Z))
 
 ## Design decisions
 
@@ -101,16 +150,25 @@ together with its command, commit, config, seed and hardware manifest.
 - [ADR-0002: llama.cpp `llama-server` as the inference engine](docs/adr/0002-llama-cpp-backend.md)
 - [ADR-0003: Single-laptop testbed with a heterogeneous replica pool](docs/adr/0003-laptop-testbed.md)
 - [ADR-0004: Run the benchmark stack natively on Windows, develop in WSL2](docs/adr/0004-native-windows-benchmark-stack.md)
+- [ADR-0005: Run benchmarks on Kaggle GPU notebooks with vLLM](docs/adr/0005-kaggle-gpu-testbed.md)
 
 ## Limitations
 
-- Nothing has been measured yet beyond short pilots, which are not results.
-- Single node: one laptop (Intel Core Ultra 5 225H, 14.9 GiB RAM), no discrete GPU. Replicas,
-  router and load generator share the machine. CPU pinning limits interference but can't remove it.
-- Small model (Qwen2.5-0.5B-Instruct, Q4_K_M): results are relative speedups over round-robin,
-  not production absolutes.
-- Laptop power and thermal management add run-to-run noise; it's controlled for and reported, not
-  eliminated.
+- **One session on one shared VM.** Kaggle VMs are shared and noisy, and three vLLM engines,
+  the router and the load generator compete for 4 vCPUs. Results are relative to round-robin on
+  the same session's hardware, not production absolutes. Nothing here is comparable with the
+  laptop pilots.
+- **Small model, synthetic workload.** Qwen2.5-1.5B with short (16-token) outputs, and agentic
+  traces built from 24 shared prompts. The chat workload (real conversation traces) has not been
+  run yet.
+- **The load sweep was coarse.** Saturation is a lower bound (see above), so overload behaviour,
+  admission control in particular, is not yet demonstrated.
+- **Failure tests are mild.** Replica termination is graceful (SIGTERM) at low load. The
+  slow-replica fault has no GPU equivalent on this testbed and was not run.
+- **Tuning is untested on real data.** The auto-tuner and simulator have only run on synthetic
+  traces; weights tuned on real data have not been validated on real replicas.
+- **Laptop testbed unused.** The laptop pool ([ADR-0003](docs/adr/0003-laptop-testbed.md)) is
+  documented and runnable but is not the source of any reported number.
 
 ## Roadmap
 

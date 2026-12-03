@@ -2,3 +2,5 @@
 *.parquet binary
 *.png binary
 *.gguf binary
+# raw measurement output is stored byte-for-byte as produced
+results/** -text

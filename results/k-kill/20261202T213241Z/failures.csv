@@ -1,0 +1,7 @@
+run,requests,errors,error_rate,faults,recovery_s
+round_robin-agentic-rate1-rep0,131,0,0.0,1,0.0
+round_robin-agentic-rate1-rep1,113,0,0.0,1,0.0
+round_robin-agentic-rate1-rep2,120,0,0.0,1,0.0
+w-3-5-2-agentic-rate1-rep0,131,0,0.0,1,0.0
+w-3-5-2-agentic-rate1-rep1,113,0,0.0,1,0.0
+w-3-5-2-agentic-rate1-rep2,120,0,0.0,1,0.0
