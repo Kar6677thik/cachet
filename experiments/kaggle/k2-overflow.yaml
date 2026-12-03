@@ -1,0 +1,31 @@
+# Working set larger than the pool's KV caches: round-robin vs prefix-only vs 3:3:2.
+name: k2-overflow
+description: "Working set larger than the pool's KV caches: round-robin vs prefix-only vs 3:3:2."
+router:
+  command: [".venv/bin/python", "-m", "cachet", "serve", "--config", "{config}", "--port", "{port}"]
+  port: 8080
+  base:
+    log_json: true
+    log_level: WARNING
+    replicas:
+      - {id: g1, url: "http://127.0.0.1:8001", slots: 16, cache_tokens: 16384}
+      - {id: g0a, url: "http://127.0.0.1:8002", slots: 8, cache_tokens: 16384}
+      - {id: g0b, url: "http://127.0.0.1:8003", slots: 8, cache_tokens: 16384}
+    routing:
+      seed: 7
+      tokenizer: {kind: hf, path: /tmp/models/qwen2.5-1.5b-instruct}
+# Every run starts with all replicas up and every prefix cache empty.
+between_runs:
+  - [bash, deploy/kaggle/replicas.sh, ensure]
+variants:
+  round_robin: {routing: {policy: round_robin}}
+  w-1-0-0: {routing: {policy: weighted_scorer, weights: {prefix: 1, queue: 0, kv: 0}}}
+  w-3-3-2: {routing: {policy: weighted_scorer, weights: {prefix: 3, queue: 3, kv: 2}}}
+workloads:
+  overflow: {kind: agentic, params: {n_prompts: 48, system_words: 1500, user_words: 30, max_tokens: 16}}
+rate_unit: saturation
+rates: [0.5, 0.8, 1.1]
+reps: 3
+duration_s: 120
+warmup_s: 30
+seed: 22

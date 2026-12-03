@@ -24,6 +24,10 @@ between_runs:
 """
 
 AGENTIC = "{n_prompts: 24, system_words: 1500, user_words: 30, max_tokens: 16}"
+# Session 2: twice the prompts, a working set (~86k tokens) larger than the pool's three KV caches
+# (3 x 16,384 tokens), so prefix affinity alone overloads replicas and evicts its own prefixes.
+OVERFLOW = "{n_prompts: 48, system_words: 1500, user_words: 30, max_tokens: 16}"
+W100 = "{routing: {policy: weighted_scorer, weights: {prefix: 1, queue: 0, kv: 0}}}"
 RR = "round_robin: {routing: {policy: round_robin}}"
 W332 = "{routing: {policy: weighted_scorer, weights: {prefix: 3, queue: 3, kv: 2}}}"
 W352 = "{routing: {policy: weighted_scorer, weights: {prefix: 3, queue: 5, kv: 2}}}"
@@ -165,6 +169,54 @@ reps: 3
 duration_s: 120
 warmup_s: 20
 seed: 18
+""",
+    ),
+    # ---- session 2 (docs/results/kaggle-session-1.md explains why each one exists)
+    "k2-pilot": experiment(
+        "k2-pilot",
+        "Finer round-robin sweep around session 1's saturation bound (2-3 req/s).",
+        f"""variants:
+  {RR}
+workloads:
+  agentic: {{kind: agentic, params: {AGENTIC}}}
+rates: [1.5, 2, 2.5, 3, 3.5, 4]
+reps: 1
+duration_s: 60
+warmup_s: 15
+seed: 21
+""",
+    ),
+    "k2-overflow": experiment(
+        "k2-overflow",
+        "Working set larger than the pool's KV caches: round-robin vs prefix-only vs 3:3:2.",
+        f"""variants:
+  {RR}
+  w-1-0-0: {W100}
+  w-3-3-2: {W332}
+workloads:
+  overflow: {{kind: agentic, params: {OVERFLOW}}}
+rate_unit: saturation
+rates: [0.5, 0.8, 1.1]
+reps: 3
+duration_s: 120
+warmup_s: 30
+seed: 22
+""",
+    ),
+    "k2-admission": experiment(
+        "k2-admission",
+        "Real overload (2x and 3x saturation, cache-overflow workload): admission off vs on.",
+        f"""variants:
+  no-admission: {W332}
+  admission: {{routing: {{policy: weighted_scorer, weights: {{prefix: 3, queue: 3, kv: 2}}}}, admission: {{enabled: true, max_queue: 64, max_wait_s: 2.0, oversubscription: 1.0}}}}
+workloads:
+  overflow: {{kind: agentic, params: {OVERFLOW}}}
+rate_unit: saturation
+rates: [2.0, 3.0]
+reps: 3
+duration_s: 120
+warmup_s: 30
+seed: 23
 """,
     ),
 }
