@@ -1,0 +1,28 @@
+# Finer round-robin sweep around session 1's saturation bound (2-3 req/s).
+name: k2-pilot
+description: "Finer round-robin sweep around session 1's saturation bound (2-3 req/s)."
+router:
+  command: [".venv/bin/python", "-m", "cachet", "serve", "--config", "{config}", "--port", "{port}"]
+  port: 8080
+  base:
+    log_json: true
+    log_level: WARNING
+    replicas:
+      - {id: g1, url: "http://127.0.0.1:8001", slots: 16, cache_tokens: 16384}
+      - {id: g0a, url: "http://127.0.0.1:8002", slots: 8, cache_tokens: 16384}
+      - {id: g0b, url: "http://127.0.0.1:8003", slots: 8, cache_tokens: 16384}
+    routing:
+      seed: 7
+      tokenizer: {kind: hf, path: /tmp/models/qwen2.5-1.5b-instruct}
+# Every run starts with all replicas up and every prefix cache empty.
+between_runs:
+  - [bash, deploy/kaggle/replicas.sh, ensure]
+variants:
+  round_robin: {routing: {policy: round_robin}}
+workloads:
+  agentic: {kind: agentic, params: {n_prompts: 24, system_words: 1500, user_words: 30, max_tokens: 16}}
+rates: [1.5, 2, 2.5, 3, 3.5, 4]
+reps: 1
+duration_s: 60
+warmup_s: 15
+seed: 21

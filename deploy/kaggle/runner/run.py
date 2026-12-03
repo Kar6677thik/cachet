@@ -105,7 +105,7 @@ def main() -> None:
             text = (WORK / "experiments" / "kaggle" / f"{exp}.yaml").read_text()
             needs_saturation = "rate_unit: saturation" in text
             if needs_saturation and saturation is None:
-                log(f"skipping {exp}: no measured saturation rate (run k-pilot first)")
+                log(f"skipping {exp}: no measured saturation rate (run a *-pilot experiment first)")
                 continue
             log(
                 f"experiment {exp}"
@@ -127,7 +127,7 @@ def main() -> None:
             latest = max((results / exp).glob("*"), default=None)
             if latest is not None:
                 analyse(py, exp, latest)
-            if exp == "k-pilot" and latest is not None:
+            if exp.endswith("-pilot") and latest is not None:
                 out = sh([py, "analysis/saturation.py", str(latest)], cwd=WORK, check=False)
                 saturation = float(out.stdout.strip()) if out.returncode == 0 else None
                 log(f"saturation: {saturation}")
