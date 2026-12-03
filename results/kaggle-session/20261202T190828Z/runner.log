@@ -1,0 +1,421 @@
+19:08:28 commit 79dfd6d3c92f8822b8315c34a0512943d695a73b, experiments ['k-pilot', 'k-overhead', 'k-policies', 'k-control', 'k-weights', 'k-kill', 'k-stale', 'k-admission']
+19:08:53 $ /usr/bin/python3 -m pip install -q uv==0.13.7 vllm==0.33.0
+ERROR: pip's dependency resolver does not currently take into account all the packages that are installed. This behaviour is the source of the following dependency conflicts.
+ydata-profiling 4.18.4 requires numba<0.63,>=0.60, but you have numba 0.65.0 which is incompatible.
+numba-cuda 0.28.2 requires cuda-core<1.0.0,>=0.5.1, but you have cuda-core 1.3.1 which is incompatible.
+cuml-cu13 26.6.0 requires numba<0.65.0,>=0.60.0, but you have numba 0.65.0 which is incompatible.
+cudf-cu13 26.6.0 requires numba<0.65.0,>=0.60.0, but you have numba 0.65.0 which is incompatible.
+gradio 6.30.0 requires pillow<13.0,>=8.0, but you have pillow 13.0.0 which is incompatible.
+google-adk 2.7.1 requires opentelemetry-api<=1.42.1,>=1.39, but you have opentelemetry-api 1.45.3 which is incompatible.
+google-adk 2.7.1 requires opentelemetry-sdk<=1.42.1,>=1.39, but you have opentelemetry-sdk 1.45.3 which is incompatible.
+
+19:16:49 $ uv sync --locked --all-packages --group analysis
+Using CPython 3.12.3 interpreter at: /usr/bin/python3.12
+Creating virtual environment at: .venv
+Resolved 114 packages in 1ms
+   Building cachet-loadgen @ file:///tmp/cachet/loadgen
+   Building cachet @ file:///tmp/cachet
+      Built cachet-loadgen @ file:///tmp/cachet/loadgen
+      Built cachet @ file:///tmp/cachet
+Downloading fonttools (6.4MiB)
+Downloading tokenizers (3.2MiB)
+Downloading ast-serialize (1.3MiB)
+Downloading kiwisolver (1.4MiB)
+Downloading uvloop (4.3MiB)
+Downloading pillow (6.8MiB)
+Downloading numpy (15.0MiB)
+Downloading matplotlib (9.4MiB)
+Downloading pygments (1.2MiB)
+Downloading ruff (10.2MiB)
+Downloading mypy (14.8MiB)
+Downloading pyarrow (52.5MiB)
+Downloading pydantic-core (2.2MiB)
+Downloading pip (1.9MiB)
+Downloading hf-xet (4.1MiB)
+Downloading virtualenv (5.5MiB)
+Downloading hypothesis (1.1MiB)
+ Downloaded hypothesis
+ Downloaded pygments
+ Downloaded kiwisolver
+ Downloaded ast-serialize
+ Downloaded pip
+ Downloaded pydantic-core
+ Downloaded tokenizers
+ Downloaded hf-xet
+ Downloaded uvloop
+ Downloaded virtualenv
+ Downloaded fonttools
+ Downloaded pillow
+ Downloaded matplotlib
+ Downloaded ruff
+ Downloaded numpy
+ Downloaded mypy
+ Downloaded pyarrow
+Prepared 107 packages in 3.38s
+Installed 107 packages in 2.19s
+ + annotated-doc==0.0.7
+ + annotated-types==0.8.0
+ + anyio==4.16.0
+ + ast-serialize==0.13.1
+ + boolean-py==5.0
+ + cachecontrol==0.15.0
+ + cachet==0.0.0 (from file:///tmp/cachet)
+ + cachet-loadgen==0.0.0 (from file:///tmp/cachet/loadgen)
+ + certifi==2026.11.20
+ + cfgv==3.5.0
+ + charset-normalizer==3.5.3
+ + click==8.5.1
+ + contourpy==1.4.0
+ + coverage==7.17.5
+ + cycler==0.12.1
+ + cyclonedx-python-lib==11.13.0
+ + defusedxml==0.7.1
+ + distlib==0.4.4
+ + fastapi==0.165.0
+ + filelock==4.3.2
+ + fonttools==4.69.1
+ + fsspec==2026.9.0
+ + googleapis-common-protos==1.76.0
+ + h11==0.16.0
+ + hf-xet==1.8.0
+ + httpcore==1.0.9
+ + httpcore2==2.17.0
+ + httptools==0.9.0
+ + httpx==0.29.0
+ + httpx2==2.17.0
+ + huggingface-hub==2.5.0
+ + hypothesis==6.170.23
+ + identify==2.6.20
+ + idna==3.20
+ + iniconfig==2.3.1
+ + jinja2==3.1.6
+ + kiwisolver==1.5.1
+ + librt==0.17.0
+ + license-expression==30.4.4
+ + markdown-it-py==4.3.0
+ + markupsafe==3.0.4
+ + matplotlib==3.11.2
+ + mdurl==0.1.2
+ + msgpack==1.2.4
+ + mypy==2.4.1
+ + mypy-extensions==1.2.0
+ + nodeenv==1.12.0
+ + numpy==2.5.5
+ + opentelemetry-api==1.45.3
+ + opentelemetry-exporter-http-transport==0.66b3
+ + opentelemetry-exporter-otlp-common==0.66b3
+ + opentelemetry-exporter-otlp-proto-common==1.45.3
+ + opentelemetry-exporter-otlp-proto-http==1.45.3
+ + opentelemetry-proto==1.45.3
+ + opentelemetry-sdk==1.45.3
+ + opentelemetry-semantic-conventions==0.66b3
+ + packageurl-python==0.17.6
+ + packaging==26.4
+ + pathspec==1.1.1
+ + pillow==13.0.0
+ + pip==26.3
+ + pip-api==0.0.35
+ + pip-audit==2.10.1
+ + pip-requirements-parser==32.0.1
+ + platformdirs==4.14.9
+ + pluggy==1.7.0
+ + pre-commit==4.7.0
+ + prometheus-client==0.26.0
+ + protobuf==7.36.2
+ + py-serializable==2.2.0
+ + pyarrow==26.0.1
+ + pyarrow-stubs==20.0.0.20260819
+ + pydantic==2.14.4
+ + pydantic-core==2.50.5
+ + pydantic-settings==2.16.3
+ + pygments==2.21.0
+ + pyparsing==3.3.3
+ + pytest==9.2.0
+ + pytest-asyncio==1.5.0
+ + pytest-cov==7.1.0
+ + python-dateutil==4.0.0
+ + python-discovery==1.9.8
+ + python-dotenv==1.2.4
+ + pyyaml==6.0.4
+ + requests==2.34.2
+ + rich==15.0.0
+ + ruff==0.17.6
+ + shellingham==1.5.4
+ + sortedcontainers==2.4.0
+ + starlette==1.10.0
+ + structlog==26.1.0
+ + tokenizers==0.23.3
+ + tomli==2.5.0
+ + tomli-w==1.2.0
+ + tqdm==4.70.1
+ + truststore==0.10.5
+ + typer==0.29.3
+ + types-pyyaml==6.0.12.20261122
+ + typing-extensions==4.16.0
+ + typing-inspection==0.4.5
+ + tzdata==2026.6
+ + urllib3==2.8.0
+ + uvicorn==0.55.0
+ + uvloop==0.23.0
+ + virtualenv==21.15.14
+ + watchfiles==1.3.0
+ + websockets==17.4
+
+19:16:55 $ hf download Qwen/Qwen2.5-1.5B-Instruct --local-dir /tmp/models/qwen2.5-1.5b-instruct
+[32m✓ Downloaded[0m
+  path: /tmp/models/qwen2.5-1.5b-instruct
+[90mHint: A new version of huggingface_hub (2.5.0) is available! You are using version 1.33.0.
+To update, run: hf update[0m
+[90mHint: The `hf-cli` skill is not installed. Run `hf skills add -g` to teach your AI agents how to use the `hf` CLI.[0m
+
+Fetching 10 files:   0%|          | 0/10 [00:00<?, ?it/s]Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Still waiting to acquire lock on /tmp/models/qwen2.5-1.5b-instruct/.cache/huggingface/.gitignore.lock (elapsed: 0.1 seconds)
+Still waiting to acquire lock on /tmp/models/qwen2.5-1.5b-instruct/.cache/huggingface/.gitignore.lock (elapsed: 0.1 seconds)
+Still waiting to acquire lock on /tmp/models/qwen2.5-1.5b-instruct/.cache/huggingface/.gitignore.lock (elapsed: 0.1 seconds)
+
+Fetching 10 files:  10%|█         | 1/10 [00:00<00:01,  7.72it/s]
+Fetching 10 files:  20%|██        | 2/10 [00:00<00:00,  8.11it/s]
+Fetching 10 files:  80%|████████  | 8/10 [00:00<00:00, 29.00it/s]
+Fetching 10 files:  90%|█████████ | 9/10 [00:19<00:00, 29.00it/s]
+Fetching 10 files: 100%|██████████| 10/10 [00:21<00:00,  2.97s/it]
+Fetching 10 files: 100%|██████████| 10/10 [00:21<00:00,  2.10s/it]
+
+19:17:18 $ nvidia-smi
+Wed Dec  2 19:17:18 2026       
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 580.178.04             Driver Version: 580.178.04     CUDA Version: 13.0     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  Tesla T4                       Off |   00000000:00:04.0 Off |                    0 |
+| N/A   39C    P8             10W /   70W |       0MiB /  15360MiB |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+|   1  Tesla T4                       Off |   00000000:00:05.0 Off |                    0 |
+| N/A   34C    P8             11W /   70W |       0MiB /  15360MiB |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|  No running processes found                                                             |
++-----------------------------------------------------------------------------------------+
+
+19:17:19 $ lscpu
+Architecture:                            x86_64
+CPU op-mode(s):                          32-bit, 64-bit
+Address sizes:                           46 bits physical, 48 bits virtual
+Byte Order:                              Little Endian
+CPU(s):                                  4
+On-line CPU(s) list:                     0-3
+Vendor ID:                               GenuineIntel
+Model name:                              Intel(R) Xeon(R) CPU @ 2.00GHz
+CPU family:                              6
+Model:                                   85
+Thread(s) per core:                      2
+Core(s) per socket:                      2
+Socket(s):                               1
+Stepping:                                3
+BogoMIPS:                                4000.35
+Flags:                                   fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ss ht syscall nx pdpe1gb rdtscp lm constant_tsc rep_good nopl xtopology nonstop_tsc cpuid tsc_known_freq pni pclmulqdq ssse3 fma cx16 pcid sse4_1 sse4_2 x2apic movbe popcnt aes xsave avx f16c rdrand hypervisor lahf_lm abm 3dnowprefetch pti ssbd ibrs ibpb stibp fsgsbase tsc_adjust bmi1 hle avx2 smep bmi2 erms invpcid rtm mpx avx512f avx512dq rdseed adx smap clflushopt clwb avx512cd avx512bw avx512vl xsaveopt xsavec xgetbv1 xsaves arat md_clear arch_capabilities
+Hypervisor vendor:                       KVM
+Virtualization type:                     full
+L1d cache:                               64 KiB (2 instances)
+L1i cache:                               64 KiB (2 instances)
+L2 cache:                                2 MiB (2 instances)
+L3 cache:                                38.5 MiB (1 instance)
+NUMA node(s):                            1
+NUMA node0 CPU(s):                       0-3
+Vulnerability Gather data sampling:      Not affected
+Vulnerability Ghostwrite:                Not affected
+Vulnerability Indirect target selection: Mitigation; Aligned branch/return thunks
+Vulnerability Itlb multihit:             Not affected
+Vulnerability L1tf:                      Mitigation; PTE Inversion
+Vulnerability Mds:                       Mitigation; Clear CPU buffers; SMT Host state unknown
+Vulnerability Meltdown:                  Mitigation; PTI
+Vulnerability Mmio stale data:           Vulnerable: Clear CPU buffers attempted, no microcode; SMT Host state unknown
+Vulnerability Old microcode:             Not affected
+Vulnerability Reg file data sampling:    Not affected
+Vulnerability Retbleed:                  Mitigation; IBRS
+Vulnerability Spec rstack overflow:      Not affected
+Vulnerability Spec store bypass:         Mitigation; Speculative Store Bypass disabled via prctl
+Vulnerability Spectre v1:                Mitigation; usercopy/swapgs barriers and __user pointer sanitization
+Vulnerability Spectre v2:                Mitigation; IBRS; IBPB conditional; STIBP conditional; RSB filling; PBRSB-eIBRS Not affected; BHI SW loop, KVM SW loop
+Vulnerability Srbds:                     Not affected
+Vulnerability Tsa:                       Not affected
+Vulnerability Tsx async abort:           Mitigation; Clear CPU buffers; SMT Host state unknown
+Vulnerability Vmscape:                   Not affected
+
+19:17:19 $ free -g
+               total        used        free      shared  buff/cache   available
+Mem:              31           1           0           0          30          30
+Swap:              0           0           0
+
+19:17:19 $ /usr/bin/python3 -c import vllm, torch; print(vllm.__version__, torch.__version__)
+0.33.0 2.14.0+cu130
+
+19:17:39 $ bash deploy/kaggle/replicas.sh start
+
+19:21:33 replicas ready after 234s
+19:21:33 experiment k-pilot
+19:21:33 $ /tmp/cachet/.venv/bin/python -m loadgen bench experiments/kaggle/k-pilot.yaml --results /kaggle/working/results
+{"run": "round_robin-agentic-rate2-rep0", "requests": 95, "errors": 0, "ttft_p50": 0.595561810999925, "ttft_p95": 1.4448694732999796, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T19:22:38.679698Z"}
+{"run": "round_robin-agentic-rate4-rep0", "requests": 184, "errors": 0, "ttft_p50": 7.261921353500043, "ttft_p95": 14.55774893564984, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T19:23:56.140509Z"}
+{"run": "round_robin-agentic-rate8-rep0", "requests": 348, "errors": 26, "ttft_p50": 29.386925297499943, "ttft_p95": 59.05809185360001, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T19:25:51.469860Z"}
+{"run": "round_robin-agentic-rate12-rep0", "requests": 513, "errors": 339, "ttft_p50": 23.8889801025, "ttft_p95": 59.77671734309998, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T19:27:54.300104Z"}
+{"run": "round_robin-agentic-rate16-rep0", "requests": 777, "errors": 630, "ttft_p50": 46.33936735399993, "ttft_p95": 58.61470434969999, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T19:29:56.090542Z"}
+{"run": "round_robin-agentic-rate24-rep0", "requests": 1082, "errors": 1015, "ttft_p50": 56.20321823800009, "ttft_p95": 61.97180852500005, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T19:31:57.875848Z"}
+{"run": "round_robin-agentic-rate32-rep0", "requests": 1486, "errors": 1392, "ttft_p50": 58.49207050250004, "ttft_p95": 62.119406952599874, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T19:34:03.030262Z"}
+{"results": "/kaggle/working/results/k-pilot/20261202T192135Z", "event": "bench.done", "level": "info", "timestamp": "2026-12-02T19:34:03.035200Z"}
+
+19:34:03 experiment k-pilot exit 0
+19:34:03 $ /tmp/cachet/.venv/bin/python analysis/summarize.py /kaggle/working/results/k-pilot/20261202T192135Z
+
+19:34:03 $ /tmp/cachet/.venv/bin/python analysis/plots.py /kaggle/working/results/k-pilot/20261202T192135Z
+
+19:34:07 $ /tmp/cachet/.venv/bin/python analysis/saturation.py /kaggle/working/results/k-pilot/20261202T192135Z
+2.0
+
+19:34:07 saturation: 2.0
+19:34:07 experiment k-overhead at saturation 2.0 rps
+19:34:07 $ /tmp/cachet/.venv/bin/python -m loadgen bench experiments/kaggle/k-overhead.yaml --results /kaggle/working/results --saturation-rps 2.0
+{"run": "g1-direct-short-rate0.2-rep0", "requests": 11, "errors": 0, "ttft_p50": 0.042371317000061026, "ttft_p95": 0.04430708400002459, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T19:35:34.898781Z"}
+{"run": "g1-router-short-rate0.2-rep0", "requests": 11, "errors": 0, "ttft_p50": 0.047608705999891754, "ttft_p95": 0.052522517500051435, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T19:37:03.335678Z"}
+{"run": "g1-router-short-rate0.2-rep1", "requests": 19, "errors": 0, "ttft_p50": 0.04683129599993663, "ttft_p95": 0.06372578800010158, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T19:38:35.023832Z"}
+{"run": "g1-direct-short-rate0.2-rep1", "requests": 19, "errors": 0, "ttft_p50": 0.04271781500006, "ttft_p95": 0.05372148780008952, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T19:40:05.233781Z"}
+{"run": "g1-direct-short-rate0.2-rep2", "requests": 20, "errors": 0, "ttft_p50": 0.04136628849983026, "ttft_p95": 0.04401534410005752, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T19:41:31.572182Z"}
+{"run": "g1-router-short-rate0.2-rep2", "requests": 20, "errors": 0, "ttft_p50": 0.04464145149995602, "ttft_p95": 0.055279558500024, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T19:42:59.373076Z"}
+{"results": "/kaggle/working/results/k-overhead/20261202T193407Z", "event": "bench.done", "level": "info", "timestamp": "2026-12-02T19:42:59.375228Z"}
+
+19:42:59 experiment k-overhead exit 0
+19:42:59 $ /tmp/cachet/.venv/bin/python analysis/summarize.py /kaggle/working/results/k-overhead/20261202T193407Z
+
+19:42:59 $ /tmp/cachet/.venv/bin/python analysis/plots.py /kaggle/working/results/k-overhead/20261202T193407Z
+
+19:43:01 $ /tmp/cachet/.venv/bin/python analysis/overhead.py /kaggle/working/results/k-overhead/20261202T193407Z
+
+19:43:01 experiment k-policies at saturation 2.0 rps
+19:43:01 $ /tmp/cachet/.venv/bin/python -m loadgen bench experiments/kaggle/k-policies.yaml --results /kaggle/working/results --saturation-rps 2.0
+ate1.6-rep1", "requests": 160, "errors": 0, "ttft_p50": 0.13226739450010427, "ttft_p95": 0.7640075208501003, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T20:23:44.668906Z"}
+{"run": "least_requests-agentic-rate2.2-rep1", "requests": 196, "errors": 0, "ttft_p50": 0.6012850520000939, "ttft_p95": 1.3774338667501524, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T20:25:46.600609Z"}
+{"run": "round_robin-agentic-rate2.2-rep1", "requests": 196, "errors": 0, "ttft_p50": 0.6060479514999315, "ttft_p95": 2.469827713749737, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T20:27:49.470293Z"}
+{"run": "weighted_scorer-agentic-rate2.2-rep1", "requests": 196, "errors": 0, "ttft_p50": 0.11206198049967497, "ttft_p95": 0.19423298300057468, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T20:29:50.809838Z"}
+{"run": "consistent_hash-agentic-rate2.2-rep1", "requests": 196, "errors": 0, "ttft_p50": 0.13898390299982566, "ttft_p95": 0.7345721759998014, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T20:31:52.179611Z"}
+{"run": "round_robin-agentic-rate1-rep2", "requests": 85, "errors": 0, "ttft_p50": 0.6000445509998826, "ttft_p95": 1.331072588599818, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T20:33:54.514246Z"}
+{"run": "weighted_scorer-agentic-rate1-rep2", "requests": 85, "errors": 0, "ttft_p50": 0.13355448899983458, "ttft_p95": 0.6509528229997158, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T20:35:56.347478Z"}
+{"run": "consistent_hash-agentic-rate1-rep2", "requests": 85, "errors": 0, "ttft_p50": 0.13429202699990128, "ttft_p95": 0.7408780788002332, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T20:37:58.147674Z"}
+{"run": "least_requests-agentic-rate1-rep2", "requests": 85, "errors": 0, "ttft_p50": 0.5956017270000302, "ttft_p95": 1.3020160128000497, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T20:40:00.464210Z"}
+{"run": "round_robin-agentic-rate1.6-rep2", "requests": 130, "errors": 0, "ttft_p50": 0.5989218525000979, "ttft_p95": 1.3716985314997145, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T20:42:02.235236Z"}
+{"run": "weighted_scorer-agentic-rate1.6-rep2", "requests": 130, "errors": 0, "ttft_p50": 0.11819156349974946, "ttft_p95": 0.3601252938501145, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T20:44:03.506220Z"}
+{"run": "consistent_hash-agentic-rate1.6-rep2", "requests": 130, "errors": 0, "ttft_p50": 0.1369932595002865, "ttft_p95": 0.8119106106994421, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T20:46:04.765251Z"}
+{"run": "least_requests-agentic-rate1.6-rep2", "requests": 130, "errors": 0, "ttft_p50": 0.5840780474995881, "ttft_p95": 1.2704256670501308, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T20:48:06.533155Z"}
+{"run": "round_robin-agentic-rate2.2-rep2", "requests": 215, "errors": 0, "ttft_p50": 0.6181630949995451, "ttft_p95": 1.9750084962997776, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T20:50:09.320411Z"}
+{"run": "weighted_scorer-agentic-rate2.2-rep2", "requests": 215, "errors": 0, "ttft_p50": 0.11801596199984488, "ttft_p95": 0.2674718921000019, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T20:52:11.364690Z"}
+{"run": "consistent_hash-agentic-rate2.2-rep2", "requests": 215, "errors": 0, "ttft_p50": 0.1798563699994702, "ttft_p95": 1.3350113683004565, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T20:54:13.229389Z"}
+{"run": "least_requests-agentic-rate2.2-rep2", "requests": 215, "errors": 0, "ttft_p50": 0.6511151280001286, "ttft_p95": 1.669527899699733, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T20:56:15.783689Z"}
+{"results": "/kaggle/working/results/k-policies/20261202T194302Z", "event": "bench.done", "level": "info", "timestamp": "2026-12-02T20:56:15.788127Z"}
+
+20:56:15 experiment k-policies exit 0
+20:56:15 $ /tmp/cachet/.venv/bin/python analysis/summarize.py /kaggle/working/results/k-policies/20261202T194302Z
+
+20:56:16 $ /tmp/cachet/.venv/bin/python analysis/plots.py /kaggle/working/results/k-policies/20261202T194302Z
+
+20:56:18 experiment k-control at saturation 2.0 rps
+20:56:18 $ /tmp/cachet/.venv/bin/python -m loadgen bench experiments/kaggle/k-control.yaml --results /kaggle/working/results --saturation-rps 2.0
+{"run": "round_robin-nosharing-rate0.5-rep0", "requests": 38, "errors": 0, "ttft_p50": 0.7529269089995978, "ttft_p95": 1.4224441199493867, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T20:58:20.144202Z"}
+{"run": "weighted_scorer-nosharing-rate0.5-rep0", "requests": 38, "errors": 0, "ttft_p50": 0.7419726240000273, "ttft_p95": 1.3528704681506951, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T21:00:21.233321Z"}
+{"run": "weighted_scorer-nosharing-rate0.5-rep1", "requests": 42, "errors": 0, "ttft_p50": 0.7107582579997143, "ttft_p95": 0.7718679131493446, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T21:02:18.713342Z"}
+{"run": "round_robin-nosharing-rate0.5-rep1", "requests": 42, "errors": 0, "ttft_p50": 0.741682691999813, "ttft_p95": 1.2675384824499811, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T21:04:16.162147Z"}
+{"run": "round_robin-nosharing-rate0.5-rep2", "requests": 38, "errors": 0, "ttft_p50": 0.7386624579999079, "ttft_p95": 1.3070559666502959, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T21:06:16.424090Z"}
+{"run": "weighted_scorer-nosharing-rate0.5-rep2", "requests": 38, "errors": 0, "ttft_p50": 0.7434055670005364, "ttft_p95": 1.3075363119998655, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T21:08:16.672601Z"}
+{"results": "/kaggle/working/results/k-control/20261202T205618Z", "event": "bench.done", "level": "info", "timestamp": "2026-12-02T21:08:16.674736Z"}
+
+21:08:16 experiment k-control exit 0
+21:08:16 $ /tmp/cachet/.venv/bin/python analysis/summarize.py /kaggle/working/results/k-control/20261202T205618Z
+
+21:08:17 $ /tmp/cachet/.venv/bin/python analysis/plots.py /kaggle/working/results/k-control/20261202T205618Z
+
+21:08:18 experiment k-weights at saturation 2.0 rps
+21:08:18 $ /tmp/cachet/.venv/bin/python -m loadgen bench experiments/kaggle/k-weights.yaml --results /kaggle/working/results --saturation-rps 2.0
+{"run": "round_robin-skewed-rate1.6-rep0", "requests": 141, "errors": 0, "ttft_p50": 0.1555635770000663, "ttft_p95": 1.0334505780001564, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T21:10:20.708770Z"}
+{"run": "w-1-0-0-skewed-rate1.6-rep0", "requests": 141, "errors": 0, "ttft_p50": 0.11940490799952386, "ttft_p95": 0.6156688970004325, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T21:12:21.869750Z"}
+{"run": "w-3-3-2-skewed-rate1.6-rep0", "requests": 141, "errors": 0, "ttft_p50": 0.1164500049999333, "ttft_p95": 0.5910726460006117, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T21:14:23.053154Z"}
+{"run": "w-3-5-2-skewed-rate1.6-rep0", "requests": 141, "errors": 0, "ttft_p50": 0.11240806600017095, "ttft_p95": 0.5836254719997669, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T21:16:24.279344Z"}
+{"run": "w-1-0-0-skewed-rate1.6-rep1", "requests": 149, "errors": 0, "ttft_p50": 0.11788523599989276, "ttft_p95": 0.5734155113997985, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T21:18:26.022355Z"}
+{"run": "w-3-3-2-skewed-rate1.6-rep1", "requests": 149, "errors": 0, "ttft_p50": 0.13016990899996017, "ttft_p95": 0.5887925018001624, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T21:20:27.959491Z"}
+{"run": "w-3-5-2-skewed-rate1.6-rep1", "requests": 149, "errors": 0, "ttft_p50": 0.1267228039996553, "ttft_p95": 0.47826436220002355, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T21:22:29.909003Z"}
+{"run": "round_robin-skewed-rate1.6-rep1", "requests": 149, "errors": 0, "ttft_p50": 0.16319906699936837, "ttft_p95": 1.0378712773992445, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T21:24:31.680352Z"}
+{"run": "w-3-3-2-skewed-rate1.6-rep2", "requests": 152, "errors": 0, "ttft_p50": 0.12626287149942073, "ttft_p95": 0.6337495851505082, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T21:26:33.559719Z"}
+{"run": "w-3-5-2-skewed-rate1.6-rep2", "requests": 152, "errors": 0, "ttft_p50": 0.12881804249900597, "ttft_p95": 0.5886248351501308, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T21:28:35.431665Z"}
+{"run": "round_robin-skewed-rate1.6-rep2", "requests": 152, "errors": 0, "ttft_p50": 0.15387425549943146, "ttft_p95": 0.9819368105493573, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T21:30:37.359576Z"}
+{"run": "w-1-0-0-skewed-rate1.6-rep2", "requests": 152, "errors": 0, "ttft_p50": 0.11721947050045856, "ttft_p95": 0.6117964471000958, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T21:32:39.131413Z"}
+{"results": "/kaggle/working/results/k-weights/20261202T210819Z", "event": "bench.done", "level": "info", "timestamp": "2026-12-02T21:32:39.133850Z"}
+
+21:32:39 experiment k-weights exit 0
+21:32:39 $ /tmp/cachet/.venv/bin/python analysis/summarize.py /kaggle/working/results/k-weights/20261202T210819Z
+
+21:32:39 $ /tmp/cachet/.venv/bin/python analysis/plots.py /kaggle/working/results/k-weights/20261202T210819Z
+
+21:32:41 experiment k-kill at saturation 2.0 rps
+21:32:41 $ /tmp/cachet/.venv/bin/python -m loadgen bench experiments/kaggle/k-kill.yaml --results /kaggle/working/results --saturation-rps 2.0
+{"run": "round_robin-agentic-rate1-rep0", "label": "kill-g0a", "at_s": 40.0, "fired_s": 40.00192831700042, "exit": 1, "done_s": 40.026983665000444, "event": "bench.fault", "level": "info", "timestamp": "2026-12-02T21:33:23.337547Z"}
+{"run": "round_robin-agentic-rate1-rep0", "requests": 109, "errors": 0, "ttft_p50": 0.5892530420005642, "ttft_p95": 0.956428444200355, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T21:34:44.504255Z"}
+{"run": "w-3-5-2-agentic-rate1-rep0", "label": "kill-g0a", "at_s": 40.0, "fired_s": 40.001203257999805, "exit": 1, "done_s": 40.01805407399843, "event": "bench.fault", "level": "info", "timestamp": "2026-12-02T21:36:27.705354Z"}
+{"run": "w-3-5-2-agentic-rate1-rep0", "requests": 109, "errors": 0, "ttft_p50": 0.13394467499892926, "ttft_p95": 0.7442734593998466, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T21:37:48.279586Z"}
+{"run": "w-3-5-2-agentic-rate1-rep1", "label": "kill-g0a", "at_s": 40.0, "fired_s": 40.00257143900126, "exit": 1, "done_s": 40.01950162200046, "event": "bench.fault", "level": "info", "timestamp": "2026-12-02T21:39:30.483634Z"}
+{"run": "w-3-5-2-agentic-rate1-rep1", "requests": 92, "errors": 0, "ttft_p50": 0.1344431830002577, "ttft_p95": 0.710474251749929, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T21:40:50.555143Z"}
+{"run": "round_robin-agentic-rate1-rep1", "label": "kill-g0a", "at_s": 40.0, "fired_s": 40.00215121600013, "exit": 1, "done_s": 40.01994237600047, "event": "bench.fault", "level": "info", "timestamp": "2026-12-02T21:42:32.741432Z"}
+{"run": "round_robin-agentic-rate1-rep1", "requests": 92, "errors": 0, "ttft_p50": 0.5889538624996931, "ttft_p95": 0.9157113146499797, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T21:43:53.160889Z"}
+{"run": "round_robin-agentic-rate1-rep2", "label": "kill-g0a", "at_s": 40.0, "fired_s": 40.00110620600026, "exit": 1, "done_s": 40.02209290300016, "event": "bench.fault", "level": "info", "timestamp": "2026-12-02T21:45:35.370197Z"}
+{"run": "round_robin-agentic-rate1-rep2", "requests": 99, "errors": 0, "ttft_p50": 0.5898793059986929, "ttft_p95": 1.1339142175009327, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T21:46:55.698458Z"}
+{"run": "w-3-5-2-agentic-rate1-rep2", "label": "kill-g0a", "at_s": 40.0, "fired_s": 40.00079292599912, "exit": 1, "done_s": 40.01920680799958, "event": "bench.fault", "level": "info", "timestamp": "2026-12-02T21:48:38.890621Z"}
+{"run": "w-3-5-2-agentic-rate1-rep2", "requests": 99, "errors": 0, "ttft_p50": 0.1340888630002155, "ttft_p95": 0.7322358931000053, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T21:49:58.311659Z"}
+{"results": "/kaggle/working/results/k-kill/20261202T213241Z", "event": "bench.done", "level": "info", "timestamp": "2026-12-02T21:49:58.314143Z"}
+
+21:49:58 experiment k-kill exit 0
+21:49:58 $ /tmp/cachet/.venv/bin/python analysis/summarize.py /kaggle/working/results/k-kill/20261202T213241Z
+
+21:49:58 $ /tmp/cachet/.venv/bin/python analysis/plots.py /kaggle/working/results/k-kill/20261202T213241Z
+
+21:50:00 $ /tmp/cachet/.venv/bin/python analysis/failures.py /kaggle/working/results/k-kill/20261202T213241Z
+
+21:50:00 experiment k-stale at saturation 2.0 rps
+21:50:00 $ /tmp/cachet/.venv/bin/python -m loadgen bench experiments/kaggle/k-stale.yaml --results /kaggle/working/results --saturation-rps 2.0
+{"run": "fresh-agentic-rate1.6-rep0", "requests": 166, "errors": 0, "ttft_p50": 0.11859869550062285, "ttft_p95": 0.6301173527504034, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T21:53:04.887984Z"}
+{"run": "stale-after-40s-agentic-rate1.6-rep0", "requests": 166, "errors": 0, "ttft_p50": 0.10154838750077033, "ttft_p95": 0.6458411342500767, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T21:55:06.692796Z"}
+{"run": "stale-after-40s-agentic-rate1.6-rep1", "requests": 160, "errors": 0, "ttft_p50": 0.1008600919994933, "ttft_p95": 0.22603473659891973, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T21:57:07.071255Z"}
+{"run": "fresh-agentic-rate1.6-rep1", "requests": 160, "errors": 0, "ttft_p50": 0.11791491599979054, "ttft_p95": 0.6007423488999846, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T21:59:07.462610Z"}
+{"run": "fresh-agentic-rate1.6-rep2", "requests": 159, "errors": 0, "ttft_p50": 0.10945301100036886, "ttft_p95": 0.5188360079993798, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T22:01:08.625199Z"}
+{"run": "stale-after-40s-agentic-rate1.6-rep2", "requests": 159, "errors": 0, "ttft_p50": 0.08669470499989984, "ttft_p95": 0.5958363048994207, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T22:03:09.774508Z"}
+{"results": "/kaggle/working/results/k-stale/20261202T215001Z", "event": "bench.done", "level": "info", "timestamp": "2026-12-02T22:03:09.777016Z"}
+
+22:03:09 experiment k-stale exit 0
+22:03:09 $ /tmp/cachet/.venv/bin/python analysis/summarize.py /kaggle/working/results/k-stale/20261202T215001Z
+
+22:03:10 $ /tmp/cachet/.venv/bin/python analysis/plots.py /kaggle/working/results/k-stale/20261202T215001Z
+
+22:03:11 $ /tmp/cachet/.venv/bin/python analysis/failures.py /kaggle/working/results/k-stale/20261202T215001Z
+
+22:03:12 experiment k-admission at saturation 2.0 rps
+22:03:12 $ /tmp/cachet/.venv/bin/python -m loadgen bench experiments/kaggle/k-admission.yaml --results /kaggle/working/results --saturation-rps 2.0
+{"run": "admission-agentic-rate3-rep0", "requests": 330, "errors": 0, "ttft_p50": 0.12290309400032129, "ttft_p95": 0.3195740125997877, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T22:05:14.635021Z"}
+{"run": "no-admission-agentic-rate3-rep0", "requests": 330, "errors": 0, "ttft_p50": 0.12023466299979191, "ttft_p95": 0.6006080287995249, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T22:07:16.644234Z"}
+{"run": "no-admission-agentic-rate3-rep1", "requests": 306, "errors": 0, "ttft_p50": 0.11689255300007062, "ttft_p95": 0.25628173149925715, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T22:09:18.668464Z"}
+{"run": "admission-agentic-rate3-rep1", "requests": 306, "errors": 0, "ttft_p50": 0.12306624200027727, "ttft_p95": 0.2773276659995645, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T22:11:20.626498Z"}
+{"run": "admission-agentic-rate3-rep2", "requests": 304, "errors": 0, "ttft_p50": 0.1229550099997141, "ttft_p95": 0.2832257771994587, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T22:13:22.618111Z"}
+{"run": "no-admission-agentic-rate3-rep2", "requests": 304, "errors": 0, "ttft_p50": 0.12011386399990442, "ttft_p95": 0.33639648884982293, "event": "bench.run_done", "level": "info", "timestamp": "2026-12-02T22:15:24.536626Z"}
+{"results": "/kaggle/working/results/k-admission/20261202T220312Z", "event": "bench.done", "level": "info", "timestamp": "2026-12-02T22:15:24.539044Z"}
+
+22:15:24 experiment k-admission exit 0
+22:15:24 $ /tmp/cachet/.venv/bin/python analysis/summarize.py /kaggle/working/results/k-admission/20261202T220312Z
+
+22:15:25 $ /tmp/cachet/.venv/bin/python analysis/plots.py /kaggle/working/results/k-admission/20261202T220312Z
+
+22:15:26 $ bash deploy/kaggle/replicas.sh stop
+
+22:15:26 done
