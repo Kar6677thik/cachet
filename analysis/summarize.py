@@ -154,7 +154,7 @@ def markdown(summary: Sequence[Mapping[str, Any]], baseline: str | None) -> str:
             + " | ".join(cells)
             + f" | {delta} |"
         )
-    note = "\nLatencies in ms. Cells: median across repetitions [min–max]."
+    note = "\n\nLatencies in ms. Cells: median across repetitions [min–max]."
     return "\n".join(lines) + note + "\n"
 
 
