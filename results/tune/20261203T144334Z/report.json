@@ -1,0 +1,96 @@
+{
+  "best": {
+    "prefix": 3.0,
+    "queue": 3.0,
+    "kv": 2.0,
+    "oversubscription": 1.5,
+    "max_wait_s": 2.0,
+    "max_queue": 64
+  },
+  "max_shed": 0.01,
+  "results": {
+    "tuned": {
+      "train": {
+        "p95_ttft_s": 0.1474076686405681,
+        "shed_rate": 0.0,
+        "hit_rate": 0.9502961246068232,
+        "requests": 1264.0
+      },
+      "later": {
+        "p95_ttft_s": 0.1479345057214232,
+        "shed_rate": 0.0,
+        "hit_rate": 0.9523152917917281,
+        "requests": 1330.0
+      },
+      "overload": {
+        "p95_ttft_s": 0.1474076686405681,
+        "shed_rate": 0.0,
+        "hit_rate": 0.9544595704290112,
+        "requests": 1811.0
+      },
+      "skewed": {
+        "p95_ttft_s": 0.18714961904416327,
+        "shed_rate": 0.0,
+        "hit_rate": 0.9382068096963243,
+        "requests": 956.0
+      }
+    },
+    "default_332": {
+      "train": {
+        "p95_ttft_s": 0.1474076686405681,
+        "shed_rate": 0.0,
+        "hit_rate": 0.9502961246068232,
+        "requests": 1264.0
+      },
+      "later": {
+        "p95_ttft_s": 0.1479345057214232,
+        "shed_rate": 0.0,
+        "hit_rate": 0.9523152917917281,
+        "requests": 1330.0
+      },
+      "overload": {
+        "p95_ttft_s": 0.1474076686405681,
+        "shed_rate": 0.0,
+        "hit_rate": 0.9544595704290112,
+        "requests": 1811.0
+      },
+      "skewed": {
+        "p95_ttft_s": 0.18714961904416327,
+        "shed_rate": 0.0,
+        "hit_rate": 0.9382068096963243,
+        "requests": 956.0
+      }
+    },
+    "round_robin": {
+      "train": {
+        "p95_ttft_s": 2.7922575972046246,
+        "shed_rate": 0.0,
+        "hit_rate": 0.41672111667559836,
+        "requests": 1264.0
+      },
+      "later": {
+        "p95_ttft_s": 2.6989597125432283,
+        "shed_rate": 0.0,
+        "hit_rate": 0.41437639525862113,
+        "requests": 1330.0
+      },
+      "overload": {
+        "p95_ttft_s": 10.712262942477864,
+        "shed_rate": 0.0,
+        "hit_rate": 0.41817081645729626,
+        "requests": 1811.0
+      },
+      "skewed": {
+        "p95_ttft_s": 0.9397706383157924,
+        "shed_rate": 0.0,
+        "hit_rate": 0.7213516154009348,
+        "requests": 956.0
+      }
+    }
+  },
+  "generalisation_gap": {
+    "later": 0.003574014063947496,
+    "overload": 0.0,
+    "skewed": 0.269605718414149
+  }
+}

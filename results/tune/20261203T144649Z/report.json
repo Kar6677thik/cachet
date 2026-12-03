@@ -1,0 +1,96 @@
+{
+  "best": {
+    "prefix": 3.0881774853793855,
+    "queue": 3.060478613612107,
+    "kv": 3.0846699843737846,
+    "oversubscription": 2.8874961570292483,
+    "max_wait_s": 3.855126782292028,
+    "max_queue": 64
+  },
+  "max_shed": 0.01,
+  "results": {
+    "tuned": {
+      "train": {
+        "p95_ttft_s": 1.3981997356898006,
+        "shed_rate": 0.0,
+        "hit_rate": 0.6023682045610864,
+        "requests": 1532.0
+      },
+      "later": {
+        "p95_ttft_s": 1.5184202576486996,
+        "shed_rate": 0.0,
+        "hit_rate": 0.5945126025712988,
+        "requests": 1546.0
+      },
+      "overload": {
+        "p95_ttft_s": 1.7073990730949191,
+        "shed_rate": 0.0,
+        "hit_rate": 0.6015069383642125,
+        "requests": 2199.0
+      },
+      "agentic24": {
+        "p95_ttft_s": 0.14937246361387224,
+        "shed_rate": 0.0,
+        "hit_rate": 0.9479684529125545,
+        "requests": 1368.0
+      }
+    },
+    "default_332": {
+      "train": {
+        "p95_ttft_s": 1.5225856637268578,
+        "shed_rate": 0.0,
+        "hit_rate": 0.599765337361259,
+        "requests": 1532.0
+      },
+      "later": {
+        "p95_ttft_s": 1.413128453473746,
+        "shed_rate": 0.0,
+        "hit_rate": 0.5944056878625077,
+        "requests": 1546.0
+      },
+      "overload": {
+        "p95_ttft_s": 1.6252023418072667,
+        "shed_rate": 0.0,
+        "hit_rate": 0.6051994130092787,
+        "requests": 2199.0
+      },
+      "agentic24": {
+        "p95_ttft_s": 0.14937246361387224,
+        "shed_rate": 0.0,
+        "hit_rate": 0.9479684529125545,
+        "requests": 1368.0
+      }
+    },
+    "round_robin": {
+      "train": {
+        "p95_ttft_s": 44.816923181940865,
+        "shed_rate": 0.0,
+        "hit_rate": 0.21064343416634074,
+        "requests": 1532.0
+      },
+      "later": {
+        "p95_ttft_s": 71.20143507034743,
+        "shed_rate": 0.0,
+        "hit_rate": 0.20431400849971934,
+        "requests": 1546.0
+      },
+      "overload": {
+        "p95_ttft_s": 311.5489424285706,
+        "shed_rate": 0.0,
+        "hit_rate": 0.21373133136377864,
+        "requests": 2199.0
+      },
+      "agentic24": {
+        "p95_ttft_s": 2.6611009996877897,
+        "shed_rate": 0.0,
+        "hit_rate": 0.4282005434074555,
+        "requests": 1368.0
+      }
+    }
+  },
+  "generalisation_gap": {
+    "later": 0.08598236638886811,
+    "overload": 0.2211410355134814,
+    "agentic24": -0.8931680075449453
+  }
+}

@@ -1,0 +1,11 @@
+admission:
+  enabled: true
+  max_queue: 64
+  max_wait_s: 3.855126782292028
+  oversubscription: 2.8874961570292483
+routing:
+  policy: weighted_scorer
+  weights:
+    kv: 3.0846699843737846
+    prefix: 3.0881774853793855
+    queue: 3.060478613612107
