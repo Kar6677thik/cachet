@@ -258,6 +258,15 @@ Response headers added: `x-request-id`, `x-cachet-replica`.
 Retries are safe before the first byte because generation has no side effects and the client
 has received nothing.
 
+- **The first-byte timeout** covers the response headers and the first body chunk together.
+- **The total timeout** bounds everything:
+  - Each attempt's first-byte wait is cut to what remains of it.
+  - No retry starts once the backoff would exceed it.
+  - Every wait for the next stream chunk is bounded by it, so a replica that stalls
+    mid-stream releases its slot when the budget runs out.
+- **Hop-by-hop headers** (RFC 9110, section 7.6.1) are stripped in both directions: the fixed
+  set, and every field named in `Connection`.
+
 ## 7. Routing policies
 
 All policies implement one `RoutingPolicy` strategy interface, are selected by config, and

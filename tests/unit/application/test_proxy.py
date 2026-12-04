@@ -1,3 +1,4 @@
+import asyncio
 import random
 
 import pytest
@@ -142,3 +143,46 @@ async def test_empty_body_is_handled() -> None:
     _, body = await drain(proxy)
     assert body == b""
     assert telemetry.finished[0]["chunks"] == 0
+
+
+async def test_first_byte_timeout_also_covers_the_response_headers() -> None:
+    backend = FakeBackend({"r0": [Script(hang_open=True)]})
+    proxy, registry, telemetry, _ = setup(backend)
+    replica_id, _ = await drain(proxy)
+    assert replica_id == "r1"
+    assert telemetry.failures == [("r0", "first-byte timeout")]
+    assert all(v.inflight == 0 for v in registry.routable_views())
+
+
+async def test_total_deadline_bounds_a_stalled_stream() -> None:
+    backend = FakeBackend({"r0": [Script(chunks=(b"a", b"b"), stall_after=1)]})
+    limits = ProxyLimits(retry_backoff_s=(0.0, 0.0), first_byte_timeout_s=0.05,
+                         total_timeout_s=0.05)  # fmt: skip
+    proxy, registry, telemetry, _ = setup(backend, limits=limits)
+    replica_id, body = await drain(proxy)
+    assert (replica_id, body) == ("r0", b"a")
+    assert telemetry.finished[0]["outcome"] == "timeout"
+    assert all(v.inflight == 0 for v in registry.routable_views())
+
+
+async def test_cancelled_dispatch_releases_the_replica_slot() -> None:
+    backend = FakeBackend({"r0": [Script(hang_first=True)]})
+    limits = ProxyLimits(retry_backoff_s=(0.0, 0.0), first_byte_timeout_s=60.0)
+    proxy, registry, _, _ = setup(backend, limits=limits)
+    task = asyncio.create_task(proxy.start(request()))
+    await asyncio.sleep(0.01)  # let it reach the hanging first-byte wait
+    assert registry.routable_views()[0].inflight == 1
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert all(v.inflight == 0 for v in registry.routable_views())
+    assert backend.responses[0].closed
+
+
+async def test_no_retry_once_the_total_budget_is_spent() -> None:
+    backend = FakeBackend({"r0": [Script(status=503)]})
+    limits = ProxyLimits(retry_backoff_s=(1.0, 1.0), total_timeout_s=0.5)
+    proxy, _, _, _ = setup(backend, limits=limits)
+    with pytest.raises(UpstreamError, match="status 503"):
+        await proxy.start(request())
+    assert [c[0] for c in backend.calls] == ["r0"]

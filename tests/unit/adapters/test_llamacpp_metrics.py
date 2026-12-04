@@ -65,3 +65,10 @@ def test_parses_vllm_metric_names_with_labels() -> None:
     )
     sample = parse_llamacpp_metrics(text, 0.0)
     assert (sample.running, sample.waiting, sample.kv_usage) == (3, 1, 0.25)
+
+
+@pytest.mark.parametrize("value", ["+Inf", "-Inf", "NaN", "-1"])
+def test_non_finite_or_negative_load_is_unavailable(value: str) -> None:
+    text = f"llamacpp:requests_processing {value}\nllamacpp:requests_deferred 0\n"
+    with pytest.raises(MetricsUnavailableError):
+        parse_llamacpp_metrics(text, 0.0)
