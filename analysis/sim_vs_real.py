@@ -167,7 +167,8 @@ def compare(
             routing, admission = routing_for(exp, variant)
             for workload in exp.workloads:
                 for fraction in exp.rates:
-                    rate = fraction * saturation if exp.rate_unit == "saturation" else fraction
+                    scale = saturation if exp.rate_unit == "saturation" else 1.0
+                    rate = round(fraction * scale, 3)  # as loadgen bench rounds it
                     for rep in range(exp.reps):
                         key = RunKey(variant, workload, rate, rep)
                         if key not in real:

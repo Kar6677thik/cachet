@@ -4,7 +4,8 @@ Usage::
 
     uv run python analysis/overhead.py results/m1-overhead/<ts>
 
-Variants are named ``<pool>-direct`` and ``<pool>-router``. For each pool and repetition the
+Variants are named ``<pool>-direct`` and ``<pool>-router``. For each pool, workload, rate and
+repetition the
 TTFT and E2E quantiles of the two variants are subtracted (same trace, same seed, same
 replica); the table reports the median delta across repetitions and its min-max. Requests are
 not paired one-to-one (arrival timing differs slightly), so these are differences of
@@ -43,6 +44,7 @@ def overhead(result_dir: Path) -> list[dict[str, Any]]:
         if not rows:
             continue
         pool, _, mode = str(rows[0]["variant"]).rpartition("-")
+        pool = f"{pool} {rows[0]['workload']} @ {float(rows[0]['rate']):g}/s"
         for field in ("ttft_s", "e2e_s"):
             stats[(pool, field, int(rows[0]["rep"]))][mode] = _quantiles(rows, field)
     table = []
