@@ -38,12 +38,24 @@ class _Slot:
     cached_chars: int
 
 
+# llama-server reuses a slot's cache only if the shared prefix covers at least this fraction
+# of the new prompt (``--slot-prompt-similarity``, default 0.5); otherwise it takes the least
+# recently used slot, so a weak match does not evict another conversation's prompt.
+SLOT_PROMPT_SIMILARITY = 0.5
+
+
 class _SlotPool:
-    """Slots with llama.cpp-like reuse: pick the free slot sharing the longest prefix."""
+    """Slots with llama.cpp-like reuse.
+
+    A request takes the free slot sharing the longest prefix if it is similar enough, else
+    the least recently used free slot.
+    """
 
     def __init__(self, slots: int) -> None:
         self._prompts = [""] * slots
         self._free = set(range(slots))
+        self._used_at = [-1] * slots  # acquisition order; -1 = never used
+        self._clock = 0
         self._cond = asyncio.Condition()
         self.waiting = 0
 
@@ -63,11 +75,16 @@ class _SlotPool:
                 await self._cond.wait_for(lambda: bool(self._free))
             finally:
                 self.waiting -= 1
-            best = max(
-                sorted(self._free), key=lambda i: common_prefix_len(self._prompts[i], prompt)
-            )
+            free = sorted(self._free)
+            best = max(free, key=lambda i: common_prefix_len(self._prompts[i], prompt))
+            shared = common_prefix_len(self._prompts[best], prompt)
+            if shared < SLOT_PROMPT_SIMILARITY * len(prompt):
+                best = min(free, key=lambda i: self._used_at[i])
+                shared = common_prefix_len(self._prompts[best], prompt)
             self._free.remove(best)
-            return _Slot(best, common_prefix_len(self._prompts[best], prompt))
+            self._clock += 1
+            self._used_at[best] = self._clock
+            return _Slot(best, shared)
 
     async def release(self, slot: _Slot, cached_text: str) -> None:
         async with self._cond:
