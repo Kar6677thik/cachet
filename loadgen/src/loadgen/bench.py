@@ -71,12 +71,34 @@ async def system_under_test(
             yield base_url
         finally:
             if proc.returncode is None:
+                record_peak_rss(proc.pid, out / "router-memory.jsonl", run_label)
                 proc.terminate()
                 try:
                     await asyncio.wait_for(proc.wait(), STOP_GRACE_S)
                 except TimeoutError:
                     proc.kill()
                     await proc.wait()
+
+
+def peak_rss_kib(pid: int, proc_root: Path = Path("/proc")) -> int | None:
+    """The process's peak resident set (``VmHWM``) in KiB; None where /proc is unavailable."""
+    try:
+        status = (proc_root / str(pid) / "status").read_text(encoding="utf-8")
+    except OSError:
+        return None
+    for line in status.splitlines():
+        if line.startswith("VmHWM:"):
+            return int(line.split()[1])
+    return None
+
+
+def record_peak_rss(pid: int, path: Path, run_label: str) -> None:
+    """Append the router's peak memory for one run (design.md N7), if the OS exposes it."""
+    kib = peak_rss_kib(pid)
+    if kib is None:
+        return
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"run": run_label, "peak_rss_kib": kib}) + "\n")
 
 
 def resolve_executable(name: str) -> str:

@@ -27,6 +27,7 @@ GROUP_KEYS = ("variant", "workload", "rate")
 METRICS = (
     "requests", "ttft_p50", "ttft_p95", "ttft_p99", "tpot_p50", "tpot_p95", "e2e_p50", "e2e_p99",
     "req_per_s", "tok_per_s", "hit_rate", "imbalance_cv", "shed_rate", "error_rate", "late_p99",
+    "offered_per_s",
 )  # fmt: skip
 
 
@@ -58,6 +59,10 @@ def run_metrics(rows: Sequence[Mapping[str, Any]], slots: Mapping[str, int]) -> 
     ]
     end = max((r["sent_s"] + r["e2e_s"] for r in measured), default=warmup)
     window = max(end - warmup, 1e-9)
+    # Realised arrivals, not the nominal rate: Poisson draws vary, and a chat "rate" counts
+    # conversations while every turn is a request.
+    last_arrival = max((r["scheduled_s"] for r in measured), default=warmup)
+    arrival_window = max(last_arrival - warmup, 1e-9)
     prompt = sum(r["prompt_tokens"] or 0 for r in ok if r["cached_tokens"] is not None)
     cached = sum(r["cached_tokens"] or 0 for r in ok if r["cached_tokens"] is not None)
     per_replica: dict[str, int] = defaultdict(int)
@@ -90,6 +95,7 @@ def run_metrics(rows: Sequence[Mapping[str, Any]], slots: Mapping[str, int]) -> 
         if total
         else math.nan,
         "late_p99": percentile([r["sent_s"] - r["scheduled_s"] for r in measured], 99),
+        "offered_per_s": total / arrival_window if total > 1 else math.nan,
     }
 
 
@@ -114,7 +120,8 @@ def aggregate(runs: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
     for key, members in sorted(groups.items()):
         row: dict[str, Any] = dict(zip(GROUP_KEYS, key, strict=True)) | {"reps": len(members)}
         for metric in METRICS:
-            values = [float(m[metric]) for m in members if not math.isnan(float(m[metric]))]
+            raw = [float(m.get(metric, math.nan)) for m in members]  # older runs lack some
+            values = [v for v in raw if not math.isnan(v)]
             row[metric] = float(np.median(values)) if values else math.nan
             row[f"{metric}_min"] = min(values) if values else math.nan
             row[f"{metric}_max"] = max(values) if values else math.nan
