@@ -86,4 +86,11 @@ jobs:
           kind create cluster --image "${KIND_NODE}" --wait 120s
           kind load docker-image cachet:ci
       - name: deploy and smoke-test
-        run: bash deploy/k8s/ci/smoke.sh
+        run: timeout 600 bash deploy/k8s/ci/smoke.sh
+      - name: cluster state on failure
+        if: failure()
+        run: |
+          kubectl get all,endpointslices,networkpolicies -A -o wide || true
+          kubectl -n cachet describe pods || true
+          kubectl -n cachet logs -l app.kubernetes.io/name=cachet --tail=200 --all-containers || true
+          kubectl -n cachet logs -l app.kubernetes.io/name=llm-stub --tail=50 || true
