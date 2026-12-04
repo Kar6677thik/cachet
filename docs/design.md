@@ -363,8 +363,8 @@ Applies to every number in the README (rules section 7):
 | (b) synthetic agentic | N long shared system prompts × many short user turns | help most |
 | (c) no-sharing control | unique prompts | not help (sanity check) |
 
-Dataset for (a): LMSYS-Chat-1M if the owner accepts its Hugging Face terms (never
-redistributed; only the loader and a checksum are committed), otherwise ShareGPT. Decided in M2.
+Dataset for (a): ShareGPT, pinned by revision and SHA-256. It is downloaded on the benchmark VM
+and never redistributed ([ADR-0006](adr/0006-chat-dataset.md)).
 
 ## 12. Auto-tuning (M5)
 
