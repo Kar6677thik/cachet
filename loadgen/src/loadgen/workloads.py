@@ -4,6 +4,7 @@ Arrivals are open-loop Poisson: conversation start times are drawn independently
 the server answers, so queueing shows up in latency instead of being hidden by a closed loop.
 """
 
+import functools
 import json
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -119,6 +120,15 @@ def no_sharing(spec: NoSharingSpec, rate: float, duration_s: float, seed: int) -
     return Trace("nosharing", seed, tuple(conversations))
 
 
+@functools.lru_cache(maxsize=2)
+def _dataset(path: Path, dataset_format: str) -> tuple[tuple[Message, ...], ...]:
+    """Parse once per process.
+
+    An experiment builds a trace per rate and repetition, and the ShareGPT file is ~670 MB.
+    """
+    return tuple(tuple(d) for d in _dialogues(path, dataset_format))
+
+
 def _dialogues(path: Path, dataset_format: str) -> Iterator[list[Message]]:
     """Yield dialogues as alternating user/assistant messages, skipping malformed ones."""
     raw: Any = json.loads(path.read_text(encoding="utf-8"))
@@ -154,7 +164,7 @@ def chat(spec: ChatSpec, rate: float, duration_s: float, seed: int) -> Trace:
     byte-identical prompts. Dialogues are drawn without replacement in a seeded order.
     """
     rng = np.random.default_rng(seed)
-    pool = [d for d in _dialogues(spec.path, spec.dataset_format) if len(d) >= 2]  # noqa: PLR2004 - one user+assistant exchange
+    pool = [d for d in _dataset(spec.path, spec.dataset_format) if len(d) >= 2]  # noqa: PLR2004 - one user+assistant exchange
     order = rng.permutation(len(pool))
     conversations = []
     for i, start in enumerate(poisson_arrivals(rate, duration_s, rng)):

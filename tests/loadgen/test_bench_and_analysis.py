@@ -13,7 +13,7 @@ from pydantic import ValidationError
 from analysis.summarize import aggregate, load_runs, markdown, run_metrics
 from analysis.summarize import main as summarize_main
 from cachet.entrypoints.stub_backend import StubConfig, create_stub_app
-from loadgen.bench import resolve_executable, run_experiment
+from loadgen.bench import peak_rss_kib, resolve_executable, run_experiment
 from loadgen.experiment import Experiment, WorkloadConfig, deep_merge, load_experiment
 
 AGENTIC = {"kind": "agentic", "params": {"n_prompts": 2, "system_words": 40, "user_words": 4,
@@ -111,6 +111,12 @@ def test_run_metrics_excludes_warmup_and_normalises_by_capacity() -> None:
     assert m["hit_rate"] == 0.5
     assert m["imbalance_cv"] == 0  # r1 got twice r0's requests with twice the slots
     assert m["tpot_p50"] == pytest.approx(0.1)
+
+
+def test_offered_rate_counts_realised_arrivals_in_the_measured_window() -> None:
+    rows = [row(scheduled_s=0.5)] + [row(scheduled_s=1.0 + k * 0.5) for k in range(5)]
+    assert run_metrics(rows, {})["offered_per_s"] == pytest.approx(5 / 2.0)
+    assert math.isnan(run_metrics([row()], {})["offered_per_s"])
 
 
 def test_aggregate_reports_median_and_range_and_markdown_deltas() -> None:
@@ -217,3 +223,10 @@ def test_resolve_executable_keeps_venv_symlinks(
 def test_resolve_executable_looks_up_bare_names() -> None:
     assert resolve_executable(Path(sys.executable).name) != ""
     assert resolve_executable("no-such-command-xyz") == "no-such-command-xyz"
+
+
+def test_peak_rss_reads_vmhwm_and_is_none_without_proc(tmp_path: Path) -> None:
+    (tmp_path / "42").mkdir()
+    (tmp_path / "42" / "status").write_text("Name:\tpython\nVmHWM:\t  123456 kB\n")
+    assert peak_rss_kib(42, tmp_path) == 123456
+    assert peak_rss_kib(7, tmp_path) is None
