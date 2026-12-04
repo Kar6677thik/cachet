@@ -41,7 +41,7 @@ analysis = [
     "matplotlib==3.11.2",
 ]
 dev = [
-    "hypothesis==6.170.23",
+    "hypothesis==6.170.24",
     "mypy==2.4.1",
     "pip-audit==2.10.1",
     "pre-commit==4.7.0",
