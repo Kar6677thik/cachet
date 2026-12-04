@@ -96,7 +96,11 @@ def create_app(container_factory: ContainerFactory) -> FastAPI:  # noqa: C901, P
                 yield
             finally:
                 stop.set()
-                await asyncio.wait(tasks, timeout=SHUTDOWN_GRACE_S)
+                _, pending = await asyncio.wait(tasks, timeout=SHUTDOWN_GRACE_S)
+                # A probe still in flight owns a client the container is about to close.
+                for task in pending:
+                    task.cancel()
+                await asyncio.gather(*pending, return_exceptions=True)
 
     app = FastAPI(title="cachet", lifespan=lifespan, docs_url=None, redoc_url=None)
 

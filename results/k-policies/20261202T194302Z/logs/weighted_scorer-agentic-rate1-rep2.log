@@ -1,0 +1,1 @@
+{"request_id": "c5569ea07467430d8d9a568a925a172b", "replica": "g1", "reason": "request failed: ReadError('')", "attempt": 0, "event": "proxy.upstream_failed", "level": "warning", "timestamp": "2026-12-02T20:35:22.370640Z"}

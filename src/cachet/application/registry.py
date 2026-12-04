@@ -50,8 +50,17 @@ class ReplicaRegistry:
 
     # ------------------------------------------------------------------ membership
     def set_replicas(self, replicas: Iterable[Replica]) -> None:
-        """Replace membership, keeping state of replicas that stay (discovery refresh)."""
+        """Replace membership, keeping state of replicas that stay (discovery refresh).
+
+        Raises ``ValueError`` on duplicate ids, before changing anything: silently keeping
+        one of them would leave the other endpoint without probes or traffic.
+        """
+        replicas = list(replicas)
         incoming = {r.id: r for r in replicas}
+        if len(incoming) != len(replicas):
+            ids = [r.id for r in replicas]
+            msg = f"duplicate replica ids: {sorted({i for i in ids if ids.count(i) > 1})}"
+            raise ValueError(msg)
         for gone in self._entries.keys() - incoming.keys():
             del self._entries[gone]
         for rid, replica in incoming.items():

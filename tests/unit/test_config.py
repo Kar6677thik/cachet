@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import pydantic
@@ -8,8 +9,9 @@ from cachet.config import Settings, load_settings
 
 def test_defaults_without_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir("/")  # no stray .env
-    for name in ("CACHET_SERVICE_NAME", "CACHET_LOG_LEVEL", "CACHET_LOG_JSON"):
-        monkeypatch.delenv(name, raising=False)
+    for name in list(os.environ):
+        if name.upper().startswith("CACHET_"):
+            monkeypatch.delenv(name)
     settings = Settings()
     assert settings.service_name == "cachet"
     assert settings.log_level == "INFO"
@@ -55,3 +57,14 @@ def test_yaml_must_be_a_mapping_and_typos_are_rejected(tmp_path: Path) -> None:
     typo.write_text("routing: {polcy: random}\n", encoding="utf-8")
     with pytest.raises(pydantic.ValidationError):
         load_settings(typo)
+
+
+def test_more_than_one_retry_is_rejected() -> None:
+    with pytest.raises(pydantic.ValidationError):
+        Settings.model_validate({"routing": {"max_retries": 2}})
+
+
+def test_duplicate_replica_ids_are_rejected() -> None:
+    replicas = [{"id": "r0", "url": "http://a"}, {"id": "r0", "url": "http://b"}]
+    with pytest.raises(pydantic.ValidationError, match="duplicate replica ids"):
+        Settings.model_validate({"replicas": replicas})

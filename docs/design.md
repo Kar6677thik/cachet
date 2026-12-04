@@ -258,6 +258,15 @@ Response headers added: `x-request-id`, `x-cachet-replica`.
 Retries are safe before the first byte because generation has no side effects and the client
 has received nothing.
 
+- **The first-byte timeout** covers the response headers and the first body chunk together.
+- **The total timeout** bounds everything:
+  - Each attempt's first-byte wait is cut to what remains of it.
+  - No retry starts once the backoff would exceed it.
+  - Every wait for the next stream chunk is bounded by it, so a replica that stalls
+    mid-stream releases its slot when the budget runs out.
+- **Hop-by-hop headers** (RFC 9110, section 7.6.1) are stripped in both directions: the fixed
+  set, and every field named in `Connection`.
+
 ## 7. Routing policies
 
 All policies implement one `RoutingPolicy` strategy interface, are selected by config, and
@@ -354,8 +363,8 @@ Applies to every number in the README (rules section 7):
 | (b) synthetic agentic | N long shared system prompts × many short user turns | help most |
 | (c) no-sharing control | unique prompts | not help (sanity check) |
 
-Dataset for (a): LMSYS-Chat-1M if the owner accepts its Hugging Face terms (never
-redistributed; only the loader and a checksum are committed), otherwise ShareGPT. Decided in M2.
+Dataset for (a): ShareGPT, pinned by revision and SHA-256. It is downloaded on the benchmark VM
+and never redistributed ([ADR-0006](adr/0006-chat-dataset.md)).
 
 ## 12. Auto-tuning (M5)
 
@@ -364,11 +373,27 @@ Real runs take minutes each, so the search runs on a **trace-driven simulator**
 only the replicas are modelled:
 
 - slots run concurrently, extra requests wait in the replica's queue;
-- each slot keeps its last prompt and evicted prompts go to an LRU host cache
-  (`host_cache_tokens`); a request reuses its longest cached prefix at block granularity;
-- prefill is serialised per replica at `prefill_tps`; decode costs `tpot_s` per token.
+- prefix cache, per engine:
+  - llama-server (`cache: slots`): each slot keeps its last prompt, and evicted prompts go to
+    an LRU host cache (`host_cache_tokens`);
+  - vLLM (`cache: blocks`): one LRU of hash-chained blocks, `host_cache_tokens` in total,
+    shared by all sequences including running ones;
+  - either way, a request reuses its longest cached prefix at block granularity;
+- prefill is serialised per *device* at `prefill_tps`; replicas that share a GPU (`device`)
+  share its prefill. Decode costs `tpot_s` per token, and every request pays a fixed
+  `ttft_overhead_s` before its first token.
 
 Per-replica parameters are **calibrated** from real round-robin runs (`analysis/calibrate.py`).
+Prefill speed and overhead come from a Theil-Sen line through (uncached tokens, TTFT). Slots and
+cache sizes come from the router config saved with the results.
+
+The vLLM cache, shared-device prefill and fixed overhead were added after the first Kaggle
+session. The llama-server model got TTFT and hit rates wrong on vLLM by up to 88% (details in
+[results/simulator-and-tuning.md](results/simulator-and-tuning.md)). `analysis/sim_vs_real.py`
+replays every real run's exact trace through the simulator and reports:
+- the error;
+- whether the simulator orders every pair of variants the real runs clearly separate;
+- a prompt-token check against the replicas' own counts.
 `cachet tune` runs Optuna (TPE, seeded) over prefix/queue/kv weights in [0, 5],
 oversubscription in [1, 3] and max wait in [0.5, 10] s on a **training** trace, minimising
 simulated p95 TTFT plus a steep penalty for shed rate above 1%. The hand-set default 3:3:2 is

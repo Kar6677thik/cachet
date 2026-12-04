@@ -33,6 +33,7 @@ log = structlog.get_logger(__name__)
 READY_POLL_S = 0.25
 STOP_GRACE_S = 10.0
 BETWEEN_RUNS_TIMEOUT_S = 300.0
+FAULT_GRACE_S = 60.0  # a fault still running when its run ends gets this long to finish
 
 
 @contextlib.asynccontextmanager
@@ -70,6 +71,7 @@ async def system_under_test(
             yield base_url
         finally:
             if proc.returncode is None:
+                record_peak_rss(proc.pid, out / "router-memory.jsonl", run_label)
                 proc.terminate()
                 try:
                     await asyncio.wait_for(proc.wait(), STOP_GRACE_S)
@@ -78,13 +80,36 @@ async def system_under_test(
                     await proc.wait()
 
 
+def peak_rss_kib(pid: int, proc_root: Path = Path("/proc")) -> int | None:
+    """The process's peak resident set (``VmHWM``) in KiB; None where /proc is unavailable."""
+    try:
+        status = (proc_root / str(pid) / "status").read_text(encoding="utf-8")
+    except OSError:
+        return None
+    for line in status.splitlines():
+        if line.startswith("VmHWM:"):
+            return int(line.split()[1])
+    return None
+
+
+def record_peak_rss(pid: int, path: Path, run_label: str) -> None:
+    """Append the router's peak memory for one run (design.md N7), if the OS exposes it."""
+    kib = peak_rss_kib(pid)
+    if kib is None:
+        return
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"run": run_label, "peak_rss_kib": kib}) + "\n")
+
+
 def resolve_executable(name: str) -> str:
     """Absolute path for a command: a path relative to the cwd, or a name looked up on PATH.
 
-    Windows ``CreateProcess`` does not resolve relative paths with forward slashes.
+    Windows ``CreateProcess`` does not resolve relative paths with forward slashes. Symlinks are
+    kept: a venv's ``bin/python`` links to the base interpreter, and only the link path makes
+    Python start inside the venv.
     """
     if "/" in name or "\\" in name:
-        return str(Path(name).resolve())
+        return str(Path(name).absolute())
     return shutil.which(name) or name
 
 
@@ -113,12 +138,32 @@ async def inject_faults(faults: list[FaultConfig], out: Path, label: str) -> Non
         fired = time.monotonic() - started
         argv = [resolve_executable(fault.command[0]), *fault.command[1:]]
         proc = await asyncio.create_subprocess_exec(*argv)
-        code = await proc.wait()
-        entry = {"label": fault.label, "at_s": fault.at_s, "fired_s": fired,
-                  "done_s": time.monotonic() - started, "exit": code}  # fmt: skip
-        with log_path.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(entry) + "\n")
-        log.info("bench.fault", run=label, **entry)
+        entry: dict[str, Any] = {"label": fault.label, "at_s": fault.at_s, "fired_s": fired}
+        try:
+            entry["exit"] = await proc.wait()
+        except asyncio.CancelledError:
+            # The run ended first. A fault that already fired has changed the system, so it is
+            # finished and logged rather than dropped; faults not yet fired are skipped.
+            entry["exit"] = await _finish(proc)
+            entry["after_run_end"] = True
+            _log_fault(log_path, label, entry, time.monotonic() - started)
+            raise
+        _log_fault(log_path, label, entry, time.monotonic() - started)
+
+
+async def _finish(proc: asyncio.subprocess.Process) -> int:
+    try:
+        return await asyncio.wait_for(proc.wait(), FAULT_GRACE_S)
+    except TimeoutError:
+        proc.kill()
+        return await proc.wait()
+
+
+def _log_fault(log_path: Path, label: str, entry: dict[str, Any], done_s: float) -> None:
+    entry = {**entry, "done_s": done_s}
+    with log_path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(entry) + "\n")
+    log.info("bench.fault", run=label, **entry)
 
 
 def _run_commands(commands: list[list[str]]) -> None:
@@ -138,28 +183,39 @@ def summarize_run(records: list[RequestRecord], warmup_s: float) -> dict[str, An
     }
 
 
-async def run_experiment(
+async def run_experiment(  # noqa: PLR0913 - experiment, outputs and run-time inputs
     exp: Experiment,
     raw: dict[str, Any],
     results_root: Path,
     *,
     argv: list[str] | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
+    saturation_rps: float | None = None,
 ) -> Path:
     """Execute every run of ``exp``; returns the result directory.
 
     ``transport`` replays against an in-process app (tests); runs normally use sockets.
+    With ``rate_unit: saturation`` each rate is a fraction of ``saturation_rps``, a rate
+    measured on the same testbed (``analysis/saturation.py``); both are recorded per run.
     """
+    scale = 1.0
+    if exp.rate_unit == "saturation":
+        if saturation_rps is None or saturation_rps <= 0:
+            msg = f"{exp.name}: rates are fractions of saturation; pass a positive saturation_rps"
+            raise ValueError(msg)
+        scale = saturation_rps
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     out = results_root / exp.name / stamp
     manifest = collect(config=raw, replica_urls=exp.replica_urls, argv=argv or sys.argv)
+    manifest["saturation_rps"] = saturation_rps
     write_manifest(out / "manifest.json", manifest)
     variants = sorted(exp.variants)
     for rep in range(exp.reps):
         order = variants[rep % len(variants) :] + variants[: rep % len(variants)]
         for workload in sorted(exp.workloads):
-            for rate in exp.rates:
-                seed = exp.trace_seed(workload, rate, rep)
+            for fraction in exp.rates:
+                rate = round(fraction * scale, 3)
+                seed = exp.trace_seed(workload, fraction, rep)
                 trace = exp.workloads[workload].build(rate, exp.duration_s, seed)
                 for variant in order:
                     label = f"{variant}-{workload}-rate{rate:g}-rep{rep}"
@@ -175,8 +231,8 @@ async def run_experiment(
                             await asyncio.gather(faults, return_exceptions=True)
                     meta: dict[str, str | int | float] = {
                         "experiment": exp.name, "variant": variant, "workload": workload,
-                        "rate": rate, "rep": rep, "seed": seed, "warmup_s": exp.warmup_s,
-                        "duration_s": exp.duration_s,
+                        "rate": rate, "rate_fraction": fraction, "rep": rep, "seed": seed,
+                        "warmup_s": exp.warmup_s, "duration_s": exp.duration_s,
                     }  # fmt: skip
                     path = (
                         out / "runs" / variant / workload / f"rate-{rate:g}" / f"rep-{rep}.parquet"

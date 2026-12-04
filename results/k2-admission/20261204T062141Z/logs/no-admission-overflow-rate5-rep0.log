@@ -1,0 +1,4 @@
+{"request_id": "47d0f3ca86614822a188d8ccc09f63c4", "replica": "g0b", "reason": "first-byte timeout", "attempt": 0, "event": "proxy.upstream_failed", "level": "warning", "timestamp": "2026-12-04T06:26:15.442384Z"}
+{"request_id": "effdae5916f9458585afdd4d3686143a", "replica": "g0b", "reason": "first-byte timeout", "attempt": 0, "event": "proxy.upstream_failed", "level": "warning", "timestamp": "2026-12-04T06:26:15.625826Z"}
+{"request_id": "509a3e0348834f1bab4373e527790007", "replica": "g0b", "reason": "first-byte timeout", "attempt": 0, "event": "proxy.upstream_failed", "level": "warning", "timestamp": "2026-12-04T06:26:15.663159Z"}
+{"request_id": "dcfaf34febff4ed6b6a90b7313e63559", "replica": "g0b", "reason": "first-byte timeout", "attempt": 0, "event": "proxy.upstream_failed", "level": "warning", "timestamp": "2026-12-04T06:26:19.116027Z"}

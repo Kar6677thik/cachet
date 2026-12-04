@@ -42,8 +42,8 @@ def parse_llamacpp_metrics(text: str, scraped_at: float) -> MetricsSample:
     if running is None or waiting is None:
         msg = "missing running or waiting gauge"
         raise MetricsUnavailableError(msg)
-    if any(math.isnan(v) or v < 0 for v in (running, waiting)):
-        msg = "negative or NaN load gauges"
+    if any(not math.isfinite(v) or v < 0 for v in (running, waiting)):
+        msg = "negative or non-finite load gauges"
         raise MetricsUnavailableError(msg)
     kv = _first(values, KV_USAGE)
     if kv is not None and (math.isnan(kv) or not 0.0 <= kv <= 1.0):

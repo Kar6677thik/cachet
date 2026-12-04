@@ -1,0 +1,92 @@
+{
+  "name": "k-overhead",
+  "description": "Router overhead: replica g1 measured directly and through Cachet at light load.",
+  "router": {
+    "command": [
+      ".venv/bin/python",
+      "-m",
+      "cachet",
+      "serve",
+      "--config",
+      "{config}",
+      "--port",
+      "{port}"
+    ],
+    "port": 8080,
+    "base": {
+      "log_json": true,
+      "log_level": "WARNING",
+      "replicas": [
+        {
+          "id": "g1",
+          "url": "http://127.0.0.1:8001",
+          "slots": 16,
+          "cache_tokens": 16384
+        },
+        {
+          "id": "g0a",
+          "url": "http://127.0.0.1:8002",
+          "slots": 8,
+          "cache_tokens": 16384
+        },
+        {
+          "id": "g0b",
+          "url": "http://127.0.0.1:8003",
+          "slots": 8,
+          "cache_tokens": 16384
+        }
+      ],
+      "routing": {
+        "seed": 7,
+        "tokenizer": {
+          "kind": "hf",
+          "path": "/tmp/models/qwen2.5-1.5b-instruct"
+        }
+      }
+    }
+  },
+  "between_runs": [
+    [
+      "bash",
+      "deploy/kaggle/replicas.sh",
+      "ensure"
+    ]
+  ],
+  "variants": {
+    "g1-direct": {
+      "_direct": "http://127.0.0.1:8001"
+    },
+    "g1-router": {
+      "replicas": [
+        {
+          "id": "g1",
+          "url": "http://127.0.0.1:8001",
+          "slots": 16,
+          "cache_tokens": 16384
+        }
+      ],
+      "routing": {
+        "policy": "round_robin",
+        "max_retries": 0
+      }
+    }
+  },
+  "workloads": {
+    "short": {
+      "kind": "nosharing",
+      "params": {
+        "system_words": 30,
+        "user_words": 10,
+        "max_tokens": 8
+      }
+    }
+  },
+  "rate_unit": "saturation",
+  "rates": [
+    0.1
+  ],
+  "reps": 3,
+  "duration_s": 90,
+  "warmup_s": 15,
+  "seed": 12
+}

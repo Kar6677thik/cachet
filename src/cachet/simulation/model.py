@@ -1,14 +1,24 @@
-"""Discrete-event model of llama-server replicas behind the Cachet router.
+"""Discrete-event model of inference replicas (llama-server or vLLM) behind the Cachet router.
 
 Replica model (calibrated per replica from measured runs):
 
 * ``slots`` sequences run concurrently; more requests wait in the replica's own queue.
-* Each slot keeps the last prompt it processed; a host-RAM prompt cache keeps evicted prompts,
-  LRU, up to ``host_cache_tokens``. A new request reuses the longest cached prefix, at block
-  granularity (the router's block size).
-* Prefill is compute-bound and serialised per replica at ``prefill_tps`` tokens/s; decode
-  produces one token per ``tpot_s`` per sequence. This is coarse on purpose: the simulator's
-  job is to rank configurations, and its error against real runs is measured, not assumed.
+* Prefix cache, two engines:
+
+  * ``cache="slots"`` (llama-server): each slot keeps the last prompt it processed, and a
+    host-RAM prompt cache keeps evicted prompts, LRU, up to ``host_cache_tokens``.
+  * ``cache="blocks"`` (vLLM): one LRU of hash-chained blocks, ``host_cache_tokens`` in total,
+    shared by every sequence including running ones.
+
+  Either way a new request reuses its longest cached prefix, at block granularity (the router's
+  block size).
+* Prefill is compute-bound and serialised per device at ``prefill_tps`` tokens/s. Replicas with
+  the same ``device`` (two engines on one GPU) share one prefill pipeline. Decode produces one
+  token per ``tpot_s`` per sequence. ``ttft_overhead_s`` is a fixed per-request latency before
+  the first token (scheduling, first decode step, HTTP).
+
+This is coarse on purpose: the simulator's job is to rank configurations, and its error
+against real runs is measured (``analysis/sim_vs_real.py``), not assumed.
 
 Router model: the policy sees each replica's router-side in-flight count (no scraped metrics,
 which the real pool does not export beyond queue depth), and the prefix index is updated when
@@ -23,6 +33,7 @@ from collections import OrderedDict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from enum import IntEnum
+from typing import Literal
 
 from cachet.domain.prefix import PrefixIndex
 from cachet.domain.replica import Replica, ReplicaView
@@ -39,6 +50,9 @@ class ReplicaModel:
     tpot_s: float
     host_cache_tokens: int
     speed: float = 1.0
+    cache: Literal["slots", "blocks"] = "slots"
+    device: str = ""  # replicas naming the same device share its prefill; "" = own device
+    ttft_overhead_s: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,6 +89,7 @@ class SimResult:
     cached_tokens: int
     prompt_tokens: int
     shed: bool = False
+    arrived_s: float = 0.0  # when the request was sent, for warm-up cuts
 
 
 class _Event(IntEnum):
@@ -102,8 +117,8 @@ class _ReplicaState:
     free_slots: list[int]
     host: OrderedDict[tuple[int, ...], int] = field(default_factory=OrderedDict)
     host_tokens: int = 0
+    blocks: OrderedDict[int, None] = field(default_factory=OrderedDict)
     waiting: list[_Job] = field(default_factory=list)
-    prefill_free_at: float = 0.0
     inflight: int = 0
 
 
@@ -169,6 +184,7 @@ class PoolSimulator:
             capacity = sum(m.slots for m in self._models)
             dispatch_limit = max(1, math.floor(capacity * self._admission.oversubscription))
         inflight_total = 0
+        prefill_free_at: dict[str, float] = {}  # per device
 
         def views() -> list[ReplicaView]:
             return [
@@ -176,21 +192,27 @@ class PoolSimulator:
             ]
 
         def start_service(st: _ReplicaState, job: _Job, now: float) -> None:
-            slot = max(
-                st.free_slots, key=lambda s: _common_blocks(st.slot_prompts[s], job.req.blocks)
-            )
-            st.free_slots.remove(slot)
-            from_slot = _common_blocks(st.slot_prompts[slot], job.req.blocks)
-            from_host = max((_common_blocks(p, job.req.blocks) for p in st.host), default=0)
-            if st.slot_prompts[slot]:  # the slot's previous prompt moves to the host cache
-                self._host_put(st, st.slot_prompts[slot])
-            cached_blocks = max(from_slot, from_host)
+            if st.model.cache == "blocks":
+                slot = st.free_slots.pop(0)
+                cached_blocks = self._block_cache(st, job.req.blocks)
+            else:
+                slot = max(
+                    st.free_slots,
+                    key=lambda s: _common_blocks(st.slot_prompts[s], job.req.blocks),
+                )
+                st.free_slots.remove(slot)
+                from_slot = _common_blocks(st.slot_prompts[slot], job.req.blocks)
+                from_host = max((_common_blocks(p, job.req.blocks) for p in st.host), default=0)
+                if st.slot_prompts[slot]:  # the slot's previous prompt moves to the host cache
+                    self._host_put(st, st.slot_prompts[slot])
+                cached_blocks = max(from_slot, from_host)
+                st.slot_prompts[slot] = job.req.blocks
             job.cached_tokens = min(job.req.prompt_tokens, cached_blocks * self._block_size)
             uncached = job.req.prompt_tokens - job.cached_tokens
-            begin = max(now, st.prefill_free_at)
-            st.prefill_free_at = begin + uncached / st.model.prefill_tps
-            st.slot_prompts[slot] = job.req.blocks
-            push(st.prefill_free_at, _Event.PREFILL_DONE, job)
+            device = st.model.device or st.model.id
+            begin = max(now, prefill_free_at.get(device, 0.0))
+            prefill_free_at[device] = begin + uncached / st.model.prefill_tps
+            push(prefill_free_at[device] + st.model.ttft_overhead_s, _Event.PREFILL_DONE, job)
             job.replica = st.model.id
             job.slot = slot
 
@@ -254,11 +276,31 @@ class PoolSimulator:
                         now - job.arrived,
                         job.cached_tokens,
                         job.req.prompt_tokens,
+                        arrived_s=job.arrived,
                     )
                 )
                 finish_slot(st, job, now)
                 next_turn(job, now)
         return results
+
+    def _block_cache(self, st: _ReplicaState, blocks: tuple[int, ...]) -> int:
+        """Leading blocks already cached; then cache all of them, LRU, within capacity.
+
+        Blocks are inserted tail first so a prefix's root is the most recently used: eviction
+        trims prefixes from their ends instead of orphaning them, as vLLM's free-block queue does.
+        """
+        hits = 0
+        for h in blocks:
+            if h not in st.blocks:
+                break
+            hits += 1
+        for h in reversed(blocks):
+            st.blocks[h] = None
+            st.blocks.move_to_end(h)
+        capacity = st.model.host_cache_tokens // self._block_size
+        while len(st.blocks) > capacity:
+            st.blocks.popitem(last=False)
+        return hits
 
     def _host_put(self, st: _ReplicaState, prompt: tuple[int, ...]) -> None:
         tokens = len(prompt) * self._block_size
@@ -274,7 +316,7 @@ class PoolSimulator:
     @staticmethod
     def _shed(job: _Job) -> SimResult:
         return SimResult(job.req.conversation, job.req.turn, None, None, None, 0,
-                         job.req.prompt_tokens, shed=True)  # fmt: skip
+                         job.req.prompt_tokens, shed=True, arrived_s=job.arrived)  # fmt: skip
 
 
 def p95_ttft(results: Sequence[SimResult]) -> float:
