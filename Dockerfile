@@ -30,7 +30,7 @@ COPY --from=builder /app/.venv /app/.venv
 ENV PATH=/app/.venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    CACHET_LOG_JSON=true
+    CACHET_LOG_JSON=true     CACHET_HOST=0.0.0.0
 USER 10001
 ENTRYPOINT ["cachet"]
 CMD ["serve"]

@@ -88,19 +88,28 @@ class CompletionSession:
         self._closed = False
 
     async def body(self) -> AsyncIterator[bytes]:
-        """Yield the body; a mid-stream failure ends the stream (never retried)."""
-        deadline = self._request.received_at + self._deps.limits.total_timeout_s
+        """Yield the body; a mid-stream failure ends the stream (never retried).
+
+        The total deadline bounds every wait for the next chunk, so a replica that stalls
+        mid-stream cannot hold the request (and its slot) past it.
+        """
         try:
             if self._first is not None:
                 yield self._first
-            async for chunk in self._chunks:
-                self._count += 1
-                yield chunk
-                if self._deps.clock.monotonic() > deadline:
+            while True:
+                remaining = self._deps.remaining_s(self._request)
+                try:
+                    if remaining <= 0:
+                        raise TimeoutError  # noqa: TRY301 - same path as a timed-out wait
+                    chunk = await asyncio.wait_for(anext(self._chunks), remaining)
+                except StopAsyncIteration:
+                    break
+                except TimeoutError:
                     self._outcome = "timeout"
-                    self._finished = True
                     log.warning("proxy.total_timeout", request_id=self._request.request_id)
                     break
+                self._count += 1
+                yield chunk
             self._finished = True
         except UpstreamError as exc:
             self._outcome = "upstream_error"
@@ -159,6 +168,10 @@ class ProxyCompletion:
         self._on_first_byte = on_first_byte
         self._admission = admission
 
+    def remaining_s(self, request: CompletionRequest) -> float:
+        """What is left of ``request``'s total time budget."""
+        return request.received_at + self.limits.total_timeout_s - self.clock.monotonic()
+
     def finish(self, replica_id: str, *, ok: bool) -> None:
         """Book-keeping when a request leaves a replica: outlier stats and admission slot."""
         if self.registry.report_outcome(replica_id, ok=ok):
@@ -203,45 +216,68 @@ class ProxyCompletion:
             try:
                 return await self._open(view, request)
             except UpstreamError as exc:
-                self.registry.release(view.id)
-                self.telemetry.upstream_failed(view.id, exc.reason)
-                if self.registry.report_outcome(view.id, ok=False):
-                    self.telemetry.replica_ejected(view.id)
-                if exc.connect:
-                    self.registry.report_connect_failure(view.id)
-                log.warning(
-                    "proxy.upstream_failed",
-                    request_id=request.request_id,
-                    replica=view.id,
-                    reason=exc.reason,
-                    attempt=attempt,
-                )
+                self._failed(view.id, exc, request, attempt)
                 tried.add(view.id)
                 last_error = exc
                 if attempt < self.limits.max_retries:
-                    await asyncio.sleep(self.rng.uniform(*self.limits.retry_backoff_s))
+                    backoff = self.rng.uniform(*self.limits.retry_backoff_s)
+                    if backoff >= self.remaining_s(request):
+                        break
+                    await asyncio.sleep(backoff)
+            except BaseException:
+                # Cancelled (or a bug) before the session took ownership of the slot.
+                self.registry.release(view.id)
+                raise
         if last_error is not None:
             raise last_error
         msg = "no routable replica"
         raise NoReplicaAvailableError(msg)
 
+    def _failed(
+        self, replica_id: str, exc: UpstreamError, request: CompletionRequest, attempt: int
+    ) -> None:
+        """Book-keeping for an attempt that failed before the first byte."""
+        self.registry.release(replica_id)
+        self.telemetry.upstream_failed(replica_id, exc.reason)
+        if self.registry.report_outcome(replica_id, ok=False):
+            self.telemetry.replica_ejected(replica_id)
+        if exc.connect:
+            self.registry.report_connect_failure(replica_id)
+        log.warning(
+            "proxy.upstream_failed",
+            request_id=request.request_id,
+            replica=replica_id,
+            reason=exc.reason,
+            attempt=attempt,
+        )
+
     async def _open(self, view: ReplicaView, request: CompletionRequest) -> CompletionSession:
+        """Open the stream and wait for its first byte.
+
+        One timer covers the response headers and the first chunk: the first-byte timeout,
+        cut short by whatever remains of the request's total budget.
+        """
         upstream = UpstreamRequest("POST", request.path, request.body, request.headers)
-        response = await self.backend.open(view.replica, upstream)
+        budget = min(self.limits.first_byte_timeout_s, self.remaining_s(request))
+        response: UpstreamResponse | None = None
+        first: bytes | None = None
         try:
-            if response.status_code >= SERVER_ERROR:
-                raise UpstreamError(view.id, f"status {response.status_code}")  # noqa: TRY301
-            chunks = response.aiter_bytes()
-            try:
-                first: bytes | None = await asyncio.wait_for(
-                    anext(chunks), self.limits.first_byte_timeout_s
-                )
-            except StopAsyncIteration:
-                first = None
-            except TimeoutError as exc:
-                raise UpstreamError(view.id, "first-byte timeout", timeout=True) from exc
+            async with asyncio.timeout(max(budget, 0.0)):
+                response = await self.backend.open(view.replica, upstream)
+                if response.status_code >= SERVER_ERROR:
+                    raise UpstreamError(view.id, f"status {response.status_code}")  # noqa: TRY301
+                chunks = response.aiter_bytes()
+                try:
+                    first = await anext(chunks)
+                except StopAsyncIteration:
+                    first = None
+        except TimeoutError as exc:
+            if response is not None:
+                await response.aclose()
+            raise UpstreamError(view.id, "first-byte timeout", timeout=True) from exc
         except BaseException:
-            await response.aclose()
+            if response is not None:
+                await response.aclose()
             raise
         ttft = self.clock.monotonic() - request.received_at
         if self._on_first_byte is not None and OK_MIN <= response.status_code < OK_MAX:
