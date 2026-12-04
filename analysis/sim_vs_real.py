@@ -2,7 +2,7 @@
 
 Usage::
 
-    uv run python analysis/sim_vs_real.py results/<exp>/<ts> \
+    uv run python -m analysis.sim_vs_real results/<exp>/<ts> \
         --calibration experiments/kaggle/calibration.yaml --tokenizer-dir <model dir>
 
 Every run of the experiment (variant × workload × rate × repetition) is replayed in simulation.

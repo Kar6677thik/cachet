@@ -2,7 +2,7 @@
 
 Usage::
 
-    uv run python analysis/sim_sweep.py --calibration experiments/kaggle/calibration.yaml \
+    uv run python -m analysis.sim_sweep --calibration experiments/kaggle/calibration.yaml \
         --tokenizer-dir <model dir> --experiment experiments/kaggle/k2-overflow.yaml \
         --workload overflow --rates 2.2 3 4 --config rr=rr --config w332=3:3:2 \
         --config w332-adm=3:3:2+adm
