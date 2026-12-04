@@ -5,9 +5,13 @@ Usage::
     uv run python deploy/kaggle/push.py --user <kaggle-user> --experiments k-overhead k-policies
 
 1. ``git archive`` of HEAD (committed files only: no models, environments or secrets) becomes the
-   private dataset ``<user>/cachet-src`` (created on first use, new version afterwards).
-2. ``deploy/kaggle/runner/run.py`` is rendered with the commit hash and experiment list and pushed
-   as the private script kernel ``<user>/cachet-runner`` on 2x T4 with internet enabled.
+   private dataset ``<user>/cachet-src`` (created on first use, new version afterwards), with a
+   marker file ``commit-<sha>.txt`` naming the commit.
+2. Wait until Kaggle has processed that version (the marker appears in its file list). A kernel
+   pushed earlier can mount the previous version: session 2's first attempt did.
+3. ``deploy/kaggle/runner/run.py`` is rendered with the commit hash and experiment list and pushed
+   as the private script kernel ``<user>/cachet-runner`` on 2x T4 with internet enabled. The
+   runner refuses to start if the mounted dataset's marker names a different commit.
 
 Refuses to run with uncommitted changes, so every result traces to a commit.
 """
@@ -18,11 +22,15 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 KAGGLE = ["uvx", "--quiet", "--with", "six==1.17.0", "kaggle@2.2.5"]
 MAX_RUNTIME_S = 11 * 3600  # Kaggle sessions stop at 12 h
+DATASET_READY_TIMEOUT_S = 20 * 60
+DATASET_POLL_S = 20
+NEXT_PAGE = "Next Page Token = "
 
 
 def git(*args: str) -> str:
@@ -51,6 +59,7 @@ def publish_source(user: str, commit: str, work: Path) -> None:
     )  # fmt: skip
     meta = {"title": "cachet-src", "id": f"{user}/cachet-src", "licenses": [{"name": "other"}]}
     (data / "dataset-metadata.json").write_text(json.dumps(meta), encoding="utf-8")
+    (data / f"commit-{commit}.txt").write_text(f"{commit}\n", encoding="utf-8")
     exists = subprocess.run(
         [*KAGGLE, "datasets", "status", f"{user}/cachet-src"], check=False, capture_output=True
     ).returncode == 0  # fmt: skip
@@ -58,6 +67,37 @@ def publish_source(user: str, commit: str, work: Path) -> None:
         kaggle("datasets", "version", "-p", str(data), "-m", f"commit {commit}")
     else:
         kaggle("datasets", "create", "-p", str(data))  # private unless --public is passed
+    wait_for_version(user, commit)
+
+
+def dataset_files(user: str) -> set[str]:
+    """Every file name in the dataset's latest processed version (all pages)."""
+    names: set[str] = set()
+    token = ""
+    while True:
+        page = ["--page-token", token] if token else []
+        out = kaggle("datasets", "files", f"{user}/cachet-src", "--page-size", "200", *page)
+        token = ""
+        for line in out.splitlines():
+            if line.startswith(NEXT_PAGE):
+                token = line.removeprefix(NEXT_PAGE).strip()
+            elif line.strip() and not line.startswith(("name ", "---")):
+                names.add(line.split()[0])
+        if not token:
+            return names
+
+
+def wait_for_version(user: str, commit: str) -> None:
+    """Block until the dataset version for ``commit`` is processed and listed."""
+    marker = f"commit-{commit}.txt"
+    deadline = time.monotonic() + DATASET_READY_TIMEOUT_S
+    while time.monotonic() < deadline:
+        if marker in dataset_files(user):
+            print(f"dataset version for {commit[:7]} is ready")
+            return
+        time.sleep(DATASET_POLL_S)
+    msg = f"dataset version for {commit} not listed after {DATASET_READY_TIMEOUT_S}s"
+    raise SystemExit(msg)
 
 
 def push_runner(user: str, commit: str, experiments: list[str], work: Path) -> None:

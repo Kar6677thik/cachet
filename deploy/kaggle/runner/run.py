@@ -46,6 +46,24 @@ def sh(cmd: list[str], *, cwd: Path | None = None, env: dict[str, str] | None = 
     return done
 
 
+def check_source() -> None:
+    """Refuse to run code other than COMMIT: the dataset marker must name it."""
+    markers = sorted(p.name for p in INPUT.rglob("commit-*.txt"))
+    if f"commit-{COMMIT}.txt" not in markers:
+        log(f"source dataset is {markers or 'unmarked'}, expected commit-{COMMIT}.txt")
+        raise SystemExit(1)
+
+
+def check_experiments() -> None:
+    """Fail before any setup if an experiment file is missing."""
+    missing = [
+        e for e in EXPERIMENTS if not (WORK / "experiments" / "kaggle" / f"{e}.yaml").exists()
+    ]
+    if missing:
+        log(f"missing experiment files: {missing}")
+        raise SystemExit(1)
+
+
 def unpack_source() -> None:
     """Copy the benchmarked commit into WORK.
 
@@ -79,7 +97,9 @@ def analyse(py: str, exp: str, result: Path) -> None:
 def main() -> None:
     OUT.mkdir(exist_ok=True)
     log(f"commit {COMMIT}, experiments {EXPERIMENTS}")
+    check_source()
     unpack_source()
+    check_experiments()
     sh([sys.executable, "-m", "pip", "install", "-q", UV, VLLM])
     env = {**os.environ, "UV_LINK_MODE": "copy", "UV_PYTHON_PREFERENCE": "managed"}
     sh(["uv", "sync", "--locked", "--all-packages", "--group", "analysis"], cwd=WORK, env=env)
