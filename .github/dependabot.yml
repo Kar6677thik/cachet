@@ -15,3 +15,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # uv is pinned in four places that must move together: pyproject.toml
+      # (required-version), the CI env, this Dockerfile and the Kaggle runner. A Dockerfile-only
+      # bump fails the build, so uv is upgraded by hand everywhere at once.
+      - dependency-name: astral-sh/uv
