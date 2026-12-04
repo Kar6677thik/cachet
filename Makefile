@@ -50,6 +50,18 @@ audit: ## Scan locked dependencies for known vulnerabilities
 build: ## Build the container image (IMAGE=cachet:dev)
 	docker build -t $(IMAGE) .
 
+demo: ## Two-minute demo: three stub replicas, the router, and prefix-aware routing in action
+	bash scripts/demo.sh
+
+k8s-smoke: ## Deploy the manifests to a fresh kind cluster with stub replicas and test them
+	docker build -t cachet:ci .
+	kind create cluster --name cachet-smoke --wait 120s
+	kind load docker-image cachet:ci --name cachet-smoke
+	bash deploy/k8s/ci/smoke.sh; status=$$?; kind delete cluster --name cachet-smoke; exit $$status
+
+kaggle: ## Run experiments on Kaggle GPUs: make kaggle KAGGLE_USER=<user> EXPS="k-pilot k-policies"
+	PYTHONUTF8=1 $(UV) run --frozen python deploy/kaggle/push.py --user $(KAGGLE_USER) --experiments $(EXPS)
+
 clean: ## Remove caches and build output
 	rm -rf .mypy_cache .ruff_cache .pytest_cache .hypothesis .coverage coverage.xml htmlcov dist build $(AUDIT_REQS)
 
