@@ -19,6 +19,9 @@ spec:
         prometheus.io/path: /metrics
     spec:
       serviceAccountName: cachet
+      # Service links would inject CACHET_PORT=tcp://... (from the `cachet` Service), which
+      # collides with the router's CACHET_* settings prefix.
+      enableServiceLinks: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001

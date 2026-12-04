@@ -16,6 +16,7 @@ spec:
       labels:
         app.kubernetes.io/name: llm-stub
     spec:
+      enableServiceLinks: false  # see deploy/k8s/base/deployment.yaml
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
