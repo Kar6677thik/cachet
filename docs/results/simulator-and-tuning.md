@@ -116,3 +116,12 @@ command in `command.txt`) before session 2 ran:
      load).
    - Past that point it bounds served p95 at about 10 s by shedding, while p95 without it grows
      without bound (95 s at 8 req/s).
+
+**Outcome** ([session 2](kaggle-session-2.md#predictions-vs-outcome)):
+- Every qualitative prediction held.
+- The size of the prefix-only penalty did not: 2.2 vs 1.5 s p95 at 2.75 req/s, with overlapping
+  ranges. On the exact real traces the simulator also gives about 2.0 s, so the larger predicted
+  gap came from the single trace used for the prediction.
+- Without admission control at 3× saturation, the real pool collapsed: 61% of requests timed
+  out. With it, nothing timed out and 2.5× as many requests were served. The simulator has no
+  timeouts and so missed the collapse.

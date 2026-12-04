@@ -1,0 +1,36 @@
+[{"stream_name":"stdout","time":1.207718736,"data":"05:10:38 commit a001ec3720c25dca65f19ddb8817d3cffdb00eb4, experiments ['k2-pilot', 'k2-overflow', 'k2-admission']\n"}
+,{"stream_name":"stdout","time":42.93899399,"data":"05:11:19 $ /usr/bin/python3 -m pip install -q uv==0.13.7 vllm==0.33.0\n"}
+,{"stream_name":"stdout","time":285.918265413,"data":"05:15:22 $ uv sync --locked --all-packages --group analysis\n"}
+,{"stream_name":"stdout","time":289.934104475,"data":"05:15:26 $ hf download Qwen/Qwen2.5-1.5B-Instruct --local-dir /tmp/models/qwen2.5-1.5b-instruct\n"}
+,{"stream_name":"stdout","time":313.980925715,"data":"05:15:51 $ nvidia-smi\n"}
+,{"stream_name":"stdout","time":316.264351491,"data":"05:15:53 $ lscpu\n"}
+,{"stream_name":"stdout","time":317.11222951,"data":"05:15:54 $ free -g\n"}
+,{"stream_name":"stdout","time":317.135531709,"data":"05:15:54 $ /usr/bin/python3 -c import vllm, torch; print(vllm.__version__, torch.__version__)\n"}
+,{"stream_name":"stdout","time":332.828687222,"data":"05:16:09 $ bash deploy/kaggle/replicas.sh start\n"}
+,{"stream_name":"stdout","time":531.910334096,"data":"05:19:28 replicas ready after 199s\n"}
+,{"stream_name":"stdout","time":531.910649452,"data":"05:19:28 experiment k2-pilot\n"}
+,{"stream_name":"stdout","time":531.910786011,"data":"05:19:28 $ /tmp/cachet/.venv/bin/python -m loadgen bench experiments/kaggle/k2-pilot.yaml --results /kaggle/working/results\n"}
+,{"stream_name":"stdout","time":924.891254201,"data":"05:26:01 experiment k2-pilot exit 0\n"}
+,{"stream_name":"stdout","time":924.891861854,"data":"05:26:01 $ /tmp/cachet/.venv/bin/python analysis/summarize.py /kaggle/working/results/k2-pilot/20261204T051930Z\n"}
+,{"stream_name":"stdout","time":925.301865002,"data":"05:26:02 $ /tmp/cachet/.venv/bin/python analysis/plots.py /kaggle/working/results/k2-pilot/20261204T051930Z\n"}
+,{"stream_name":"stdout","time":929.036694985,"data":"05:26:06 $ /tmp/cachet/.venv/bin/python analysis/saturation.py /kaggle/working/results/k2-pilot/20261204T051930Z\n"}
+,{"stream_name":"stdout","time":929.087911839,"data":"05:26:06 saturation: 2.5\n"}
+,{"stream_name":"stdout","time":929.088331878,"data":"05:26:06 experiment k2-overflow at saturation 2.5 rps\n"}
+,{"stream_name":"stdout","time":929.088440616,"data":"05:26:06 $ /tmp/cachet/.venv/bin/python -m loadgen bench experiments/kaggle/k2-overflow.yaml --results /kaggle/working/results --saturation-rps 2.5\n"}
+,{"stream_name":"stdout","time":4262.201250307,"data":"06:21:39 experiment k2-overflow exit 0\n"}
+,{"stream_name":"stdout","time":4262.201572042,"data":"06:21:39 $ /tmp/cachet/.venv/bin/python analysis/summarize.py /kaggle/working/results/k2-overflow/20261204T052606Z\n"}
+,{"stream_name":"stdout","time":4262.671216404,"data":"06:21:39 $ /tmp/cachet/.venv/bin/python analysis/plots.py /kaggle/working/results/k2-overflow/20261204T052606Z\n"}
+,{"stream_name":"stdout","time":4264.223949004,"data":"06:21:41 experiment k2-admission at saturation 2.5 rps\n"}
+,{"stream_name":"stdout","time":4264.223979366,"data":"06:21:41 $ /tmp/cachet/.venv/bin/python -m loadgen bench experiments/kaggle/k2-admission.yaml --results /kaggle/working/results --saturation-rps 2.5\n"}
+,{"stream_name":"stdout","time":5964.517201128,"data":"06:50:01 experiment k2-admission exit 0\n"}
+,{"stream_name":"stdout","time":5964.517474778,"data":"06:50:01 $ /tmp/cachet/.venv/bin/python analysis/summarize.py /kaggle/working/results/k2-admission/20261204T062141Z\n"}
+,{"stream_name":"stdout","time":5964.991654582,"data":"06:50:02 $ /tmp/cachet/.venv/bin/python analysis/plots.py /kaggle/working/results/k2-admission/20261204T062141Z\n"}
+,{"stream_name":"stdout","time":5966.50546902,"data":"06:50:03 $ bash deploy/kaggle/replicas.sh stop\n"}
+,{"stream_name":"stdout","time":5966.601431713,"data":"06:50:03 done\n"}
+,{"stream_name":"stderr","time":5969.365434383,"data":"/usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":5969.365474573,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":5969.586959401,"data":"/usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":5969.586991375,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":5970.55111093,"data":"[NbConvertApp] Converting notebook __script__.ipynb to html\n"}
+,{"stream_name":"stderr","time":5971.642258145,"data":"[NbConvertApp] Writing 307116 bytes to __results__.html\n"}
+]

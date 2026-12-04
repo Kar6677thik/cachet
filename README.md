@@ -5,10 +5,11 @@ request to the replica most likely to already hold its prompt prefix in cache, w
 queues balanced across replicas of unequal speed and shedding load it can't serve in time.
 
 > **Status:** the router, load generator, policies, admission control, failure injection, auto-tuner
-> and deployment manifests are implemented and tested (M0–M6 code). The first measurement session
-> (3 vLLM replicas on Kaggle's 2× T4) is in [Results](#results). The simulator has been
-> calibrated on it and the auto-tuner run, with a null result. A second session is planned. See
-> the [roadmap](docs/roadmap.md).
+> and deployment manifests are implemented and tested (M0–M6 code). Two measurement sessions
+> (3 vLLM replicas on Kaggle's 2× T4) are in [Results](#results). The simulator was calibrated
+> on the first, and the auto-tuner run on it gave a null result. The second session tested the
+> simulator's predictions and admission control under real overload. See the
+> [roadmap](docs/roadmap.md).
 
 ## What is implemented
 
@@ -94,7 +95,7 @@ come from `analysis/` scripts reading the raw Parquet.
 
 ## Results
 
-One session on 2026-12-02. Setup:
+**Session 1** (2026-12-02). Setup:
 - Three vLLM 0.33.0 replicas of Qwen2.5-1.5B-Instruct (fp16) on a Kaggle VM with 2× Tesla T4 and
   4 vCPUs. `g1` has one GPU to itself (16 sequences); `g0a` and `g0b` share the other (8 each).
   Every replica's KV cache is capped at 16,384 tokens.
@@ -134,8 +135,36 @@ Cells are the median across repetitions, with [min–max]. The full tables and c
 - **Stale metrics** (frozen after 40 s, 1.6 req/s). No measurable effect: p95 was 601 ms with
   fresh metrics and 596 ms with stale ones. ([raw data](results/k-stale/20261202T215001Z))
 - **Admission control at 3.0 req/s.** Inconclusive. The cache-aware pool kept up at this rate,
-  so nothing was shed with admission control on or off.
-  ([raw data](results/k-admission/20261202T220312Z))
+  so nothing was shed with admission control on or off. Session 2 repeated it at real overload
+  (below). ([raw data](results/k-admission/20261202T220312Z))
+
+**Session 2** (2026-12-04, commit `a001ec3`; [details](docs/results/kaggle-session-2.md)):
+- Same pool and settings as session 1.
+- A harder workload of 48 shared prompts, about 90k tokens. That is more than the pool's 49k
+  tokens of KV cache, so no policy can keep every prefix cached.
+- The pilot put round-robin saturation at 2.5 req/s.
+
+**Admission control under overload** (3:3:2 scorer; [raw data](results/k2-admission/20261204T062141Z)):
+
+| offered load | admission | p95 TTFT (served) | served req/s | shed (429) | failed (504 timeout) |
+|---|---|---|---|---|---|
+| 5.0 req/s (2×) | off | 4278 ms [4174–27614] | 4.62 | 0% | 0% |
+| 5.0 req/s (2×) | on | 5544 ms [3230–8055] | 4.54 | 1.7% | 0% |
+| 7.5 req/s (3×) | off | 59628 ms [58313–59648] | 1.82 | 0% | **60.9%** |
+| 7.5 req/s (3×) | on | **8300 ms** [7926–10679] | **4.54** | 36.3% | **0%** |
+
+At 3× saturation, the pool without admission control collapsed: requests waited until the 30 s
+first-byte timeout, and most failed. With admission control, the router rejected excess
+requests quickly with 429 and Retry-After, and served 2.5× as many requests. At 2× the two
+variants overlap.
+
+**Prefix-only vs prefix plus load** ([raw data](results/k2-overflow/20261204T052606Z)):
+- Both cache-aware variants cut p95 TTFT against round-robin at every load:
+  - −25% to −34% at 1.25 req/s;
+  - −86% (prefix-only) and −90% (3:3:2) at 2.75 req/s, against round-robin's 15.2 s.
+- Up to 2 req/s, prefix-only and 3:3:2 tie.
+- At 2.75 req/s, 3:3:2's median p95 is 32% lower (1481 vs 2177 ms), but the repetition ranges
+  overlap: a consistent direction, not a clean separation.
 
 **Simulator and auto-tuning** ([details](docs/results/simulator-and-tuning.md)):
 - **Calibration.** The simulator was calibrated on the round-robin runs. Before it fitted
@@ -148,8 +177,12 @@ Cells are the median across repetitions, with [min–max]. The full tables and c
 - **Tuning found nothing.** On the measured workload, 194 of 200 trials tied with the hand-set
   3:3:2. On a harder workload that overflows the cache, the tuned weights beat 3:3:2 on the
   training trace but lost on held-out traces. What matters in simulation is having a load term
-  at all, not its exact weight. Session 2 tests that on real replicas, with the simulator's
-  predictions recorded beforehand.
+  at all, not its exact weight.
+- **Predictions tested in session 2.** The simulator's predictions were committed before
+  session 2 ran, and every qualitative one held. It overstated how much prefix-only would lose,
+  because the prediction used a single trace. It also could not predict the timeout collapse
+  without admission control, because it has no timeouts. On session 2's exact traces, it
+  orders all 6 clearly separated pairs correctly.
 
 **How the load levels were chosen.** Load levels are fractions of round-robin saturation. A
 pilot sweep at the start of the session measures it, using a rule fixed in advance
@@ -169,19 +202,22 @@ puts the "overload" levels near capacity rather than clearly past it.
 
 ## Limitations
 
-- **One session on one shared VM.** Kaggle VMs are shared and noisy, and three vLLM engines,
+- **Two sessions on shared VMs.** Kaggle VMs are shared and noisy, and three vLLM engines,
   the router and the load generator compete for 4 vCPUs. Results are relative to round-robin on
   the same session's hardware, not production absolutes. Nothing here is comparable with the
   laptop pilots.
 - **Small model, synthetic workload.** Qwen2.5-1.5B with short (16-token) outputs, and agentic
   traces built from 24 shared prompts. The chat workload (real conversation traces) has not been
   run yet.
-- **The load sweep was coarse.** Saturation is a lower bound (see above), so overload behaviour,
-  admission control in particular, is not yet demonstrated.
+- **The load sweeps are coarse.** Session 1's saturation is a lower bound (see above). Session
+  2's pilot used one short repetition per rate, and its keep-up test compares completions with
+  the nominal rate rather than the realised arrivals. Admission control was measured at only
+  two overload levels, with one setting.
 - **Failure tests are mild.** Replica termination is graceful (SIGTERM) at low load. The
   slow-replica fault has no GPU equivalent on this testbed and was not run.
-- **The simulator is approximate.** It ranks configurations correctly against session 1 but
-  is optimistic about tails at high load, and it has no model of faults or stale metrics.
+- **The simulator is approximate.** It ranks configurations correctly against both sessions,
+  but it is optimistic about tails near capacity. It has no model of timeouts, faults or stale
+  metrics.
 - **Laptop testbed unused.** The laptop pool ([ADR-0003](docs/adr/0003-laptop-testbed.md)) is
   documented and runnable but is not the source of any reported number.
 
