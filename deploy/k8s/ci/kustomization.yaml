@@ -1,0 +1,35 @@
+# Smoke-test overlay: the base manifests on a throwaway kind cluster, with in-cluster stub
+# replicas in place of the external llama-server pool. Used by CI and `make k8s-smoke`.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: cachet
+resources:
+  - ../base
+  - stub.yaml
+patches:
+  # The image is built locally and loaded into kind, so it has a tag but no registry digest.
+  - target: {kind: Deployment, name: cachet}
+    patch: |
+      - op: replace
+        path: /spec/template/spec/containers/0/image
+        value: cachet:ci
+      - op: add
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: Never
+  # The replicas are pods here, so the Service selects them and Kubernetes maintains the
+  # EndpointSlices; the hand-written slices for external replicas are dropped.
+  - target: {kind: Service, name: llm-replicas}
+    patch: |
+      - op: add
+        path: /spec/selector
+        value: {app.kubernetes.io/name: llm-stub}
+      - op: replace
+        path: /spec/ports/0
+        value: {name: http, port: 80, targetPort: 9100}
+  - target: {kind: EndpointSlice}
+    patch: |
+      $patch: delete
+      apiVersion: discovery.k8s.io/v1
+      kind: EndpointSlice
+      metadata:
+        name: ignored

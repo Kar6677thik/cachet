@@ -1,7 +1,7 @@
 # The replicas run outside the cluster (native llama-server processes pinned to laptop cores,
 # ADR-0003). A selector-less Service plus a hand-maintained EndpointSlice makes them
-# discoverable like in-cluster pods. `make k8s-replicas` writes the host address in the
-# local overlay; 192.0.2.1 is a documentation placeholder (RFC 5737).
+# discoverable like in-cluster pods. Set the host address in a site overlay; 192.0.2.1 is a
+# documentation placeholder (RFC 5737). deploy/k8s/ci replaces them with in-cluster stub pods.
 apiVersion: v1
 kind: Service
 metadata:
