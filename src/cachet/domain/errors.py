@@ -42,5 +42,9 @@ class UpstreamError(CachetError):
         self.connect = connect
 
 
+class TokenizationError(CachetError):
+    """A request's prompt could not be rendered or tokenized; it is routed without prefix info."""
+
+
 class MetricsUnavailableError(CachetError):
     """A replica's metrics could not be fetched or parsed; the sample is treated as missing."""

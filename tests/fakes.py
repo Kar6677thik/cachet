@@ -98,6 +98,8 @@ class RecordingTelemetry:
     failures: list[tuple[str, str]] = field(default_factory=list)
     health: dict[str, bool] = field(default_factory=dict)
     scrapes: list[tuple[str, bool]] = field(default_factory=list)
+    planned: list[int] = field(default_factory=list)
+    estimates: list[float] = field(default_factory=list)
 
     def route_decided(self, policy: str, replica_id: str, seconds: float) -> None:
         self.decisions.append((policy, replica_id))
@@ -131,6 +133,12 @@ class RecordingTelemetry:
 
     def metrics_scraped(self, replica_id: str, *, ok: bool, age_s: float | None) -> None:
         self.scrapes.append((replica_id, ok))
+
+    def prefix_planned(self, seconds: float, blocks: int) -> None:
+        self.planned.append(blocks)
+
+    def prefix_estimated(self, policy: str, ratio: float) -> None:
+        self.estimates.append(ratio)
 
 
 class FakeProbe:

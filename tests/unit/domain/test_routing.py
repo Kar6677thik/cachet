@@ -66,4 +66,4 @@ def test_least_requests_compares_load_per_slot_not_raw_load() -> None:
 def test_least_requests_always_picks_a_minimum(loads: list[tuple[int, int]], seed: int) -> None:
     pool = views(*loads)
     choice = LeastRequestsPolicy(random.Random(seed)).choose(pool, CTX)
-    assert choice.load_per_slot == min(v.load_per_slot for v in pool)
+    assert choice.load_ratio == min(v.load_ratio for v in pool)

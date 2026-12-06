@@ -6,15 +6,18 @@ from enum import StrEnum
 
 @dataclass(frozen=True, slots=True)
 class Replica:
-    """One inference server. ``slots`` is its concurrent-sequence capacity (``--parallel``).
+    """One inference server.
 
-    Slots are how capacity-aware policies tell a fast replica from a slow one: load is always
-    compared per slot, so a 4-slot replica is not "busier" than a 1-slot one at equal queue length.
+    ``slots`` is its concurrent-sequence limit (``--parallel``) and ``speed`` its throughput
+    relative to the other replicas (measured, default 1). Capacity-aware policies compare load
+    against ``slots × speed``, so a fast replica is not "busier" than a slow one just because
+    it holds more requests.
     """
 
     id: str
     base_url: str
     slots: int = 1
+    speed: float = 1.0
 
     def __post_init__(self) -> None:
         if not self.id:
@@ -23,6 +26,14 @@ class Replica:
         if self.slots < 1:
             msg = f"replica {self.id}: slots must be >= 1, got {self.slots}"
             raise ValueError(msg)
+        if self.speed <= 0:
+            msg = f"replica {self.id}: speed must be > 0, got {self.speed}"
+            raise ValueError(msg)
+
+    @property
+    def capacity(self) -> float:
+        """Slots weighted by relative speed: the unit load is measured against."""
+        return self.slots * self.speed
 
 
 class Health(StrEnum):
@@ -85,6 +96,11 @@ class ReplicaView:
         return max(self.metrics.running + self.metrics.waiting, self.inflight)
 
     @property
-    def load_per_slot(self) -> float:
-        """Load normalised by capacity, the quantity capacity-aware policies compare."""
-        return self.load / self.slots
+    def capacity(self) -> float:
+        """The replica's capacity (shortcut)."""
+        return self.replica.capacity
+
+    @property
+    def load_ratio(self) -> float:
+        """Load per unit of capacity, the quantity capacity-aware policies compare."""
+        return self.load / self.capacity

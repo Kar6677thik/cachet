@@ -8,7 +8,7 @@ import pytest
 from starlette.types import ASGIApp
 
 from cachet.bootstrap import build_container
-from cachet.config import ReplicaConfig, Settings, TimeoutsConfig
+from cachet.config import ReplicaConfig, RoutingConfig, Settings, TimeoutsConfig
 from cachet.entrypoints.api import create_app
 from cachet.entrypoints.stub_backend import StubConfig, create_stub_app
 from tests.asgi import HostRoutingTransport
@@ -103,3 +103,21 @@ async def test_no_routable_replica_is_503_with_retry_after() -> None:
         assert response.status_code == 503
         assert response.headers["retry-after"] == "1"
         assert json.loads(response.text)["error"]["type"] == "service_unavailable"
+
+
+async def test_weighted_scorer_keeps_a_shared_prefix_on_one_replica() -> None:
+    stub = StubConfig(base_ttft_s=0)
+    apps = {i: create_stub_app(stub) for i in ("r0", "r1", "r2")}
+    cfg = settings("r0", "r1", "r2").model_copy(
+        update={"routing": RoutingConfig(policy="weighted_scorer", block_size=4)}
+    )
+    system = {"role": "system", "content": "You are a careful assistant. " * 20}
+    async for client in client_for(cfg, apps):
+        replicas = set()
+        for i in range(6):
+            body = {"messages": [system, {"role": "user", "content": f"question {i}"}]}
+            response = await client.post("/v1/chat/completions", json=body)
+            replicas.add(response.headers["x-cachet-replica"])
+        assert len(replicas) == 1
+        metrics = (await client.get("/metrics")).text
+        assert "cachet_prefix_hit_ratio_estimated_count" in metrics

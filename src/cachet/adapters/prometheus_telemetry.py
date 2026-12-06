@@ -66,6 +66,14 @@ class PrometheusTelemetry:
             "prefix_hit_ratio_estimated", "Router-estimated cached fraction of the prompt.",
             ["policy"], buckets=RATIO_BUCKETS, namespace=ns, registry=registry,
         )  # fmt: skip
+        self.prefix_plan_seconds = Histogram(
+            "prefix_plan_seconds", "Time to tokenize and match a request's prefix.",
+            buckets=(*DECISION_BUCKETS, 0.01, 0.025), namespace=ns, registry=registry,
+        )  # fmt: skip
+        self.prefix_blocks = Histogram(
+            "prefix_blocks", "Prefix blocks per request.",
+            buckets=(0, 1, 2, 4, 8, 16, 32, 64, 128, 256), namespace=ns, registry=registry,
+        )  # fmt: skip
         self.ejections = Counter(
             "replica_ejections", "Outlier ejections.", ["replica"],
             namespace=ns, registry=registry,
@@ -104,3 +112,12 @@ class PrometheusTelemetry:
         """Count a scrape and expose sample age (-1 if never scraped)."""
         self.scrapes.labels(replica_id, str(ok).lower()).inc()
         self.metrics_age.labels(replica_id).set(-1.0 if age_s is None else age_s)
+
+    def prefix_planned(self, seconds: float, blocks: int) -> None:
+        """Tokenization plus index lookup cost."""
+        self.prefix_plan_seconds.observe(seconds)
+        self.prefix_blocks.observe(blocks)
+
+    def prefix_estimated(self, policy: str, ratio: float) -> None:
+        """Router's belief about the chosen replica's cached fraction."""
+        self.prefix_estimate.labels(policy).observe(ratio)

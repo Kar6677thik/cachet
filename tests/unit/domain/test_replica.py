@@ -8,6 +8,14 @@ def test_replica_rejects_bad_values() -> None:
         Replica("", "http://x")
     with pytest.raises(ValueError, match="slots"):
         Replica("r0", "http://x", slots=0)
+    with pytest.raises(ValueError, match="speed"):
+        Replica("r0", "http://x", speed=0)
+
+
+def test_capacity_is_slots_times_speed() -> None:
+    view = ReplicaView(Replica("r0", "http://x", slots=4, speed=1.5), inflight=3)
+    assert view.capacity == 6.0
+    assert view.load_ratio == 0.5
 
 
 def test_metrics_sample_validates_ranges() -> None:
@@ -20,7 +28,7 @@ def test_metrics_sample_validates_ranges() -> None:
 def test_load_uses_router_inflight_without_metrics() -> None:
     view = ReplicaView(Replica("r0", "http://x", slots=4), inflight=2)
     assert view.load == 2
-    assert view.load_per_slot == 0.5
+    assert view.load_ratio == 0.5
 
 
 def test_load_takes_the_larger_of_metrics_and_inflight() -> None:
