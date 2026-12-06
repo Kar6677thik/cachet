@@ -12,7 +12,8 @@ PWSH := powershell.exe -NoProfile -ExecutionPolicy Bypass
 WIN_VENV := .venv-win/Scripts
 EXP ?= experiments/m1-overhead.yaml
 
-.PHONY: help setup sync fmt lint type test check audit build clean \n	win-sync replicas-up replicas-down replicas-status bench summarize
+.PHONY: help setup sync fmt lint type test check audit build clean \
+	win-sync replicas-up replicas-down replicas-status bench summarize
 
 help: ## List every target with its description
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-8s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -48,6 +49,18 @@ audit: ## Scan locked dependencies for known vulnerabilities
 
 build: ## Build the container image (IMAGE=cachet:dev)
 	docker build -t $(IMAGE) .
+
+demo: ## Two-minute demo: three stub replicas, the router, and prefix-aware routing in action
+	bash scripts/demo.sh
+
+k8s-smoke: ## Deploy the manifests to a fresh kind cluster with stub replicas and test them
+	docker build -t cachet:ci .
+	kind create cluster --name cachet-smoke --wait 120s
+	kind load docker-image cachet:ci --name cachet-smoke
+	bash deploy/k8s/ci/smoke.sh; status=$$?; kind delete cluster --name cachet-smoke; exit $$status
+
+kaggle: ## Run experiments on Kaggle GPUs: make kaggle KAGGLE_USER=<user> EXPS="k-pilot k-policies"
+	PYTHONUTF8=1 $(UV) run --frozen python deploy/kaggle/push.py --user $(KAGGLE_USER) --experiments $(EXPS)
 
 clean: ## Remove caches and build output
 	rm -rf .mypy_cache .ruff_cache .pytest_cache .hypothesis .coverage coverage.xml htmlcov dist build $(AUDIT_REQS)

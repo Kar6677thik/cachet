@@ -28,8 +28,20 @@ HOP_BY_HOP = frozenset(
 
 
 def end_to_end(headers: Mapping[str, str]) -> dict[str, str]:
-    """Drop hop-by-hop headers so a proxy forwards only what is meant for the far end."""
-    return {k: v for k, v in headers.items() if k.lower() not in HOP_BY_HOP}
+    """Drop hop-by-hop headers so a proxy forwards only what is meant for the far end.
+
+    Besides the fixed set, RFC 9110 section 7.6.1 makes every field named in ``Connection``
+    hop-by-hop for that message.
+    """
+    nominated = {
+        token.strip().lower()
+        for name, value in headers.items()
+        if name.lower() == "connection"
+        for token in value.split(",")
+        if token.strip()
+    }
+    drop = HOP_BY_HOP | nominated
+    return {k: v for k, v in headers.items() if k.lower() not in drop}
 
 
 class HttpxUpstreamResponse:

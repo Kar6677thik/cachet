@@ -1,0 +1,71 @@
+{
+  "name": "k3-stub",
+  "description": "Router cost on an idle VM: a zero-delay stub replica measured directly and through Cachet.",
+  "router": {
+    "command": [
+      ".venv/bin/python",
+      "-m",
+      "cachet",
+      "serve",
+      "--config",
+      "{config}",
+      "--port",
+      "{port}"
+    ],
+    "port": 8080,
+    "base": {
+      "log_json": true,
+      "log_level": "WARNING",
+      "replicas": [
+        {
+          "id": "stub",
+          "url": "http://127.0.0.1:9200",
+          "slots": 512
+        }
+      ],
+      "routing": {
+        "policy": "round_robin",
+        "max_retries": 0,
+        "seed": 7,
+        "tokenizer": {
+          "kind": "hf",
+          "path": "/tmp/models/qwen2.5-1.5b-instruct"
+        }
+      }
+    }
+  },
+  "variants": {
+    "stub-direct": {
+      "_direct": "http://127.0.0.1:9200"
+    },
+    "stub-router": {}
+  },
+  "workloads": {
+    "short": {
+      "kind": "nosharing",
+      "params": {
+        "system_words": 30,
+        "user_words": 10,
+        "max_tokens": 8
+      }
+    },
+    "long": {
+      "kind": "agentic",
+      "params": {
+        "n_prompts": 24,
+        "system_words": 1500,
+        "user_words": 30,
+        "max_tokens": 8
+      }
+    }
+  },
+  "rates": [
+    10,
+    100,
+    250
+  ],
+  "reps": 3,
+  "duration_s": 20,
+  "warmup_s": 5,
+  "seed": 31
+}

@@ -1,3 +1,5 @@
+import pytest
+
 from cachet.application.registry import HealthThresholds, ReplicaRegistry
 from cachet.domain.replica import Health, MetricsSample, Replica
 from tests.fakes import FakeClock
@@ -82,3 +84,10 @@ def test_exclude_filters_views() -> None:
     registry.report_probe("r0", healthy=True)
     registry.report_probe("r1", healthy=True)
     assert [v.id for v in registry.routable_views(exclude={"r0"})] == ["r1"]
+
+
+def test_duplicate_ids_are_rejected_without_changing_membership() -> None:
+    registry, _ = make()
+    with pytest.raises(ValueError, match="r0"):
+        registry.set_replicas([R0, Replica("r0", "http://elsewhere")])
+    assert registry.replicas() == [R0, R1]

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
@@ -65,7 +65,9 @@ class RoutingConfig(_Section):
 
     policy: PolicyName = "round_robin"
     seed: int = 0
-    max_retries: int = Field(default=1, ge=0, le=3)
+    max_retries: int = Field(
+        default=1, ge=0, le=1, description="at most one retry, before the first byte"
+    )
     weights: dict[str, float] = Field(
         default_factory=lambda: {"prefix": 3.0, "queue": 3.0, "kv": 2.0}
     )
@@ -143,6 +145,15 @@ class Settings(BaseSettings):
     discovery: DiscoveryConfig = Field(default_factory=DiscoveryConfig)
     scrape_metrics: bool = True
     otel_endpoint: str | None = None
+
+    @model_validator(mode="after")
+    def _unique_replica_ids(self) -> "Settings":
+        ids = [r.id for r in self.replicas]
+        duplicates = sorted({i for i in ids if ids.count(i) > 1})
+        if duplicates:
+            msg = f"duplicate replica ids: {duplicates}"
+            raise ValueError(msg)
+        return self
 
 
 def load_settings(config_file: Path | None = None) -> Settings:

@@ -13,7 +13,8 @@ resources:
 labels:
   - pairs:
       app.kubernetes.io/part-of: cachet
-# The image is referenced by digest; `make k8s-image` rewrites this after building.
+# The image is referenced by digest: set the pushed image's digest here or in an overlay.
+# deploy/k8s/ci overrides it with a locally built tag for the kind smoke test.
 images:
   - name: cachet
     newName: cachet

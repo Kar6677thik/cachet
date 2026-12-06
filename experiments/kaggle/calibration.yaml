@@ -1,0 +1,37 @@
+source: results/k-policies/20261202T194302Z
+variant: round_robin
+rate: 1.0
+samples:
+  g0a: 123
+  g0b: 122
+  g1: 121
+block_size: 16
+index_capacity_blocks: 1024
+replicas:
+- id: g0a
+  slots: 8
+  prefill_tps: 1910.78
+  tpot_s: 0.02027
+  host_cache_tokens: 16384
+  speed: 0.899
+  cache: blocks
+  device: gpu0
+  ttft_overhead_s: 0.1116
+- id: g0b
+  slots: 8
+  prefill_tps: 1898.12
+  tpot_s: 0.01774
+  host_cache_tokens: 16384
+  speed: 0.893
+  cache: blocks
+  device: gpu0
+  ttft_overhead_s: 0.1237
+- id: g1
+  slots: 16
+  prefill_tps: 2570.88
+  tpot_s: 0.01695
+  host_cache_tokens: 16384
+  speed: 1.209
+  cache: blocks
+  device: gpu1
+  ttft_overhead_s: 0.1165

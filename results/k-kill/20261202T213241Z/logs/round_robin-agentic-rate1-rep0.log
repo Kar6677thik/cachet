@@ -1,0 +1,1 @@
+{"request_id": "8446b7439b534b51ac4a113338dbbcdb", "replica": "g0a", "reason": "connect failed: ConnectError('All connection attempts failed')", "attempt": 0, "event": "proxy.upstream_failed", "level": "warning", "timestamp": "2026-12-02T21:33:23.689961Z"}

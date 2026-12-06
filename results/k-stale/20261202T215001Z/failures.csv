@@ -1,0 +1,7 @@
+run,requests,errors,error_rate,faults,recovery_s
+fresh-agentic-rate1.6-rep0,196,0,0.0,0,nan
+fresh-agentic-rate1.6-rep1,186,0,0.0,0,nan
+fresh-agentic-rate1.6-rep2,192,0,0.0,0,nan
+stale-after-40s-agentic-rate1.6-rep0,196,0,0.0,0,nan
+stale-after-40s-agentic-rate1.6-rep1,186,0,0.0,0,nan
+stale-after-40s-agentic-rate1.6-rep2,192,0,0.0,0,nan

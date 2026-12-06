@@ -1,0 +1,21 @@
+log_json: true
+log_level: WARNING
+replicas:
+- cache_tokens: 16384
+  id: g1
+  slots: 16
+  url: http://127.0.0.1:8001
+- cache_tokens: 16384
+  id: g0a
+  slots: 8
+  url: http://127.0.0.1:8002
+- cache_tokens: 16384
+  id: g0b
+  slots: 8
+  url: http://127.0.0.1:8003
+routing:
+  policy: consistent_hash
+  seed: 7
+  tokenizer:
+    kind: hf
+    path: /tmp/models/qwen2.5-1.5b-instruct

@@ -1,0 +1,61 @@
+{
+  "prompt_tokens_mean": 1548.642,
+  "tokenize": {
+    "p50_us": 3514.3715,
+    "p99_us": 4831.671109999998,
+    "max_us": 5774.808,
+    "n": 500
+  },
+  "hash_blocks": {
+    "p50_us": 332.5225,
+    "p99_us": 515.2867699999999,
+    "max_us": 695.593,
+    "n": 500
+  },
+  "decision": {
+    "consistent_hash": {
+      "p50_us": 19.437,
+      "p99_us": 38.68863000000002,
+      "max_us": 672.436,
+      "n": 10000
+    },
+    "least_requests": {
+      "p50_us": 20.667,
+      "p99_us": 38.13260000000001,
+      "max_us": 276.968,
+      "n": 10000
+    },
+    "random": {
+      "p50_us": 16.84,
+      "p99_us": 31.856690000000018,
+      "max_us": 71.98,
+      "n": 10000
+    },
+    "round_robin": {
+      "p50_us": 16.617,
+      "p99_us": 31.571220000000007,
+      "max_us": 91.908,
+      "n": 10000
+    },
+    "weighted_scorer": {
+      "p50_us": 24.292,
+      "p99_us": 49.33507,
+      "max_us": 187.794,
+      "n": 10000
+    }
+  },
+  "commit": "0c40ebd6ec9405ab42e57f731c426765d389de0e",
+  "host": {
+    "machine": "x86_64",
+    "cpus": 4,
+    "python": "3.12.3",
+    "platform": "Linux-6.18.55+-x86_64-with-glibc2.39"
+  },
+  "args": {
+    "tokenizer_dir": "/tmp/models/qwen2.5-1.5b-instruct",
+    "out": "/kaggle/working/results/microbench",
+    "requests": "500",
+    "repeats": "20",
+    "seed": "31"
+  }
+}
