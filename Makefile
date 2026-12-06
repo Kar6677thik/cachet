@@ -22,7 +22,7 @@ setup: sync ## One-time: sync the env and install git hooks (pre-commit + commit
 	install -m 0755 scripts/hooks/commit-msg "$$(git rev-parse --git-path hooks)/commit-msg"
 
 sync: ## Install the locked environment (all workspace packages, dev group)
-	$(UV) sync --locked --all-packages --group analysis
+	$(UV) sync --locked --all-packages --group analysis --group tuning
 
 fmt: ## Auto-format and apply safe lint fixes
 	$(UV) run --frozen ruff format .
@@ -53,7 +53,7 @@ clean: ## Remove caches and build output
 	rm -rf .mypy_cache .ruff_cache .pytest_cache .hypothesis .coverage coverage.xml htmlcov dist build $(AUDIT_REQS)
 
 win-sync: ## Create the Windows-native env used for benchmarks (.venv-win)
-	$(PWSH) -Command "$$env:UV_PROJECT_ENVIRONMENT='.venv-win'; uv sync --locked --all-packages --group analysis"
+	$(PWSH) -Command "$$env:UV_PROJECT_ENVIRONMENT='.venv-win'; uv sync --locked --all-packages --group analysis --group tuning"
 
 replicas-up: ## Start the pinned llama-server pool (Windows)
 	$(PWSH) -File deploy/local/replicas.ps1 start
@@ -65,7 +65,7 @@ replicas-status: ## Show which replicas answer /health
 	$(PWSH) -File deploy/local/replicas.ps1 status
 
 bench: ## Run an experiment matrix: make bench EXP=experiments/<name>.yaml
-	$(WIN_VENV)/loadgen.exe bench $(EXP)
+	$(WIN_VENV)/python.exe -m loadgen bench $(EXP) --affinity 2000  # load generator on LP E-core 13
 
 summarize: ## Tables and plots for a result set: make summarize RUN=results/<exp>/<ts>
 	$(WIN_VENV)/python.exe analysis/summarize.py $(RUN)

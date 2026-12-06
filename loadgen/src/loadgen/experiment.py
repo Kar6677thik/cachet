@@ -49,6 +49,15 @@ class RouterConfig(_Model):
     base: dict[str, Any] = Field(default_factory=dict)
     port: int = 8080
     ready_timeout_s: float = 60.0
+    affinity_mask: int | None = Field(default=None, gt=0, description="CPUs the router may use")
+
+
+class FaultConfig(_Model):
+    """A command run ``at_s`` seconds into every run (kill a replica, slow it, ...)."""
+
+    at_s: float = Field(ge=0)
+    command: list[str] = Field(min_length=1)
+    label: str = ""
 
 
 def _default_variants() -> dict[str, dict[str, Any]]:
@@ -72,6 +81,7 @@ class Experiment(_Model):
     seed: int = 1
     replica_urls: list[str] = Field(default_factory=list)
     between_runs: list[list[str]] = Field(default_factory=list)
+    faults: list[FaultConfig] = Field(default_factory=list)
     notes: str = ""
 
     @model_validator(mode="after")

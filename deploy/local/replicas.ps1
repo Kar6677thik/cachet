@@ -13,7 +13,7 @@
   powershell -File deploy/local/replicas.ps1 restart   # flushes every replica's prompt cache
 #>
 param(
-    [Parameter(Mandatory = $true)][ValidateSet("start", "stop", "restart", "status")][string]$Action,
+    [Parameter(Mandatory = $true)][ValidateSet("start", "stop", "restart", "status", "slow", "unslow")][string]$Action,
     [string[]]$Only = @()
 )
 $ErrorActionPreference = "Stop"
@@ -31,8 +31,8 @@ $Pool = @(
     @{ Id = "e0";   Engine = "cpu";    Port = 9102; Mask = 0x78;   Threads = 4; Ngl = 0 },   # E-cores 3-6
     @{ Id = "e1";   Engine = "cpu";    Port = 9103; Mask = 0x380;  Threads = 3; Ngl = 0 }    # E-cores 7-9
 )
-# Shared by every replica: 4 slots over a 16k-token KV pool, a 256 MiB host prompt cache.
-$Common = @("--ctx-size", "16384", "--parallel", "4", "--cache-ram", "256", "--metrics",
+# Shared by every replica: 4 slots over a 16k-token KV pool, a 128 MiB host prompt cache.
+$Common = @("--ctx-size", "16384", "--parallel", "4", "--cache-ram", "128", "--metrics",
             "--host", "127.0.0.1", "--cpu-strict", "1", "--no-webui")
 
 function Get-Selected { if ($Only.Count -gt 0) { $Pool | Where-Object { $Only -contains $_.Id } } else { $Pool } }
@@ -84,6 +84,20 @@ switch ($Action) {
         $selected | ForEach-Object { Stop-Replica $_ }
         $selected | ForEach-Object { Start-Replica $_ }
         $selected | ForEach-Object { Wait-Ready $_ }
+    }
+    # Fault injection: confine a replica to its lowest core (slow), or restore its mask.
+    "slow" {
+        foreach ($r in $selected) {
+            $procId = [int](Get-Content (Join-Path $State "$($r.Id).pid"))
+            $lowest = [int64]$r.Mask -band (-[int64]$r.Mask)
+            (Get-Process -Id $procId).ProcessorAffinity = [IntPtr]$lowest
+        }
+    }
+    "unslow" {
+        foreach ($r in $selected) {
+            $procId = [int](Get-Content (Join-Path $State "$($r.Id).pid"))
+            (Get-Process -Id $procId).ProcessorAffinity = [IntPtr]$r.Mask
+        }
     }
     "status" {
         foreach ($r in $selected) {

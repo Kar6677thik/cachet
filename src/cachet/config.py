@@ -76,6 +76,48 @@ class RoutingConfig(_Section):
     tokenizer: TokenizerConfig = Field(default_factory=TokenizerConfig)
 
 
+class AdmissionConfig(_Section):
+    """Bounded admission queue (design.md, section 8). Off unless enabled."""
+
+    enabled: bool = False
+    max_queue: int = Field(default=64, ge=1)
+    max_wait_s: float = Field(default=2.0, gt=0)
+    oversubscription: float = Field(default=1.5, ge=1.0)
+    batch_shed_fraction: float = Field(default=0.5, gt=0, le=1)
+
+
+class OutlierConfig(_Section):
+    """Passive outlier ejection (design.md, section 9)."""
+
+    enabled: bool = True
+    consecutive_failures: int = Field(default=5, ge=1)
+    error_rate: float = Field(default=0.5, gt=0, le=1)
+    window_s: float = Field(default=10.0, gt=0)
+    min_requests: int = Field(default=20, ge=1)
+    base_ejection_s: float = Field(default=10.0, gt=0)
+    max_ejection_s: float = Field(default=300.0, gt=0)
+    max_ejected_fraction: float = Field(default=0.5, gt=0, le=1)
+
+
+class DiscoveryConfig(_Section):
+    """Where replicas come from: the static ``replicas`` list, or a Kubernetes Service."""
+
+    kind: Literal["static", "kubernetes"] = "static"
+    namespace: str = "cachet"
+    service: str = "llm-replicas"
+    port_name: str = "http"
+    default_slots: int = Field(default=4, ge=1)
+    default_cache_tokens: int = Field(default=16_384, ge=1)
+    interval_s: float = Field(default=5.0, gt=0)
+    timeout_s: float = Field(default=2.0, gt=0)
+
+
+class FaultsConfig(_Section):
+    """Fault injection for experiments only."""
+
+    metrics_stale_after_s: float | None = Field(default=None, ge=0)
+
+
 class Settings(BaseSettings):
     """Process-wide settings."""
 
@@ -95,6 +137,10 @@ class Settings(BaseSettings):
     replicas: list[ReplicaConfig] = Field(default_factory=list)
     routing: RoutingConfig = Field(default_factory=RoutingConfig)
     timeouts: TimeoutsConfig = Field(default_factory=TimeoutsConfig)
+    admission: AdmissionConfig = Field(default_factory=AdmissionConfig)
+    outliers: OutlierConfig = Field(default_factory=OutlierConfig)
+    faults: FaultsConfig = Field(default_factory=FaultsConfig)
+    discovery: DiscoveryConfig = Field(default_factory=DiscoveryConfig)
     scrape_metrics: bool = True
     otel_endpoint: str | None = None
 

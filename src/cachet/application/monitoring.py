@@ -5,9 +5,16 @@ from collections.abc import Awaitable, Callable
 
 import structlog
 
-from cachet.application.ports import Clock, HealthProbe, MetricsSource, RouterTelemetry
+from cachet.application.ports import (
+    Clock,
+    HealthProbe,
+    MetricsSource,
+    ReplicaDiscovery,
+    RouterTelemetry,
+)
+from cachet.application.prefix import PrefixPlanner
 from cachet.application.registry import ReplicaRegistry
-from cachet.domain.errors import MetricsUnavailableError
+from cachet.domain.errors import DiscoveryError, MetricsUnavailableError
 from cachet.domain.replica import Health, Replica
 
 log = structlog.get_logger(__name__)
@@ -77,6 +84,33 @@ class ReplicaMonitor:
         self._telemetry.metrics_scraped(
             replica.id, ok=ok, age_s=self._registry.metrics_age(replica.id)
         )
+
+
+class MembershipRefresher:
+    """Keeps registry membership and prefix-index capacities in step with discovery."""
+
+    def __init__(
+        self, *, discovery: ReplicaDiscovery, registry: ReplicaRegistry, planner: PrefixPlanner
+    ) -> None:
+        self._discovery = discovery
+        self._registry = registry
+        self._planner = planner
+
+    async def refresh(self) -> None:
+        """One discovery round; on failure the previous membership stays (degraded mode)."""
+        try:
+            found = await self._discovery.list_replicas()
+        except DiscoveryError as exc:
+            log.warning("discovery.failed", reason=str(exc))
+            return
+        before = {r.id for r in self._registry.replicas()}
+        self._registry.set_replicas(d.replica for d in found)
+        self._planner.set_capacities({d.replica.id: d.cache_tokens for d in found})
+        after = {d.replica.id for d in found}
+        if before != after:
+            log.info(
+                "discovery.changed", added=sorted(after - before), removed=sorted(before - after)
+            )
 
 
 async def run_every(

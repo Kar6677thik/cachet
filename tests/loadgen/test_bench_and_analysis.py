@@ -2,6 +2,7 @@
 
 import json
 import math
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -143,3 +144,21 @@ async def test_direct_variant_bypasses_the_router(tmp_path: Path) -> None:
     stub = httpx.ASGITransport(app=create_stub_app(StubConfig(base_ttft_s=0)))
     out = await run_experiment(Experiment(**exp_raw), exp_raw, tmp_path, transport=stub)
     assert [p.parent.parent.parent.name for p in (out / "runs").rglob("*.parquet")] == ["direct"]
+
+
+async def test_faults_fire_during_the_run_and_are_logged(tmp_path: Path) -> None:
+    exp_raw = experiment(
+        reps=1,
+        duration_s=0.3,
+        faults=[{"at_s": 0.05, "command": [sys.executable, "-c", "pass"], "label": "noop"}],
+    )
+    stub = httpx.ASGITransport(app=create_stub_app(StubConfig(base_ttft_s=0)))
+    out = await run_experiment(Experiment(**exp_raw), exp_raw, tmp_path, transport=stub)
+    entries = [
+        json.loads(line)
+        for p in (out / "logs").glob("*-faults.jsonl")
+        for line in p.read_text().splitlines()
+    ]
+    assert [e["label"] for e in entries] == ["noop"]
+    assert entries[0]["exit"] == 0
+    assert entries[0]["fired_s"] >= 0.05

@@ -1,6 +1,6 @@
 # Cachet design
 
-Status: **living document**, updated with each milestone (last: M3).
+Status: **living document**, updated with each milestone (last: M6).
 
 Cachet is a KV-cache-aware load balancer for LLM inference replicas. It routes each
 OpenAI-compatible request to the replica most likely to already hold the request's prompt
@@ -88,8 +88,10 @@ Heterogeneity comes from unequal compute, which is the case the router must hand
 | `e0` | CPU | 9102 | 3–6 (`0x78`, E-cores) | 4 | 0 |
 | `e1` | CPU | 9103 | 7–9 (`0x380`, E-cores) | 3 | 0 |
 
-Every replica: `--ctx-size 16384 --parallel 4` (4 slots of 4,096 tokens), `--cache-ram 256`
-(host-RAM prompt cache, MiB), `--metrics`. P-cores 10 and 11 and LP E-core 13 are left for the
+Every replica: `--ctx-size 16384 --parallel 4` (4 slots of 4,096 tokens), `--cache-ram 128`
+(host-RAM prompt cache, MiB), `--metrics`. The prompt cache is deliberately smaller than the
+experiments' prompt working set (32 system prompts of ~830 tokens ≈ 26.6k tokens) so that, as in
+production, no single replica can cache everything and placement matters. P-cores 10 and 11 and LP E-core 13 are left for the
 router and load generator, which run as native Windows processes pinned to them
 ([ADR-0004](adr/0004-native-windows-benchmark-stack.md)). E-core 2 is left for Windows.
 
@@ -136,7 +138,8 @@ load levels = {0.25, 0.5, 0.8, 1.0, 1.2} × measured saturation RPS of the round
 Block size 16 tokens. Each replica's LRU holds `cache_tokens / block_size` blocks, where
 `cache_tokens` (per replica, in config) approximates what llama-server can keep: the prompts
 held in its slots plus its host-RAM prompt cache (`--cache-ram` MiB / 12 KiB per token). At
-the defaults that is ≤ 16,384 + 21,845 tokens ≈ 2,400 blocks per replica. At ≈ 150 B per entry
+the experiment settings that is 4 slots × ~830 tokens + 128 MiB / 12 KiB ≈ 14,000 tokens
+(`cache_tokens: 14000`, 875 blocks) per replica. At ≈ 150 B per entry
 (a 64-bit hash in an ordered dict), even 65,536 blocks × 4 replicas is ≈ 40 MiB, within N7.
 
 The router tokenizes with the model's own `tokenizer.json` and renders its Jinja chat template
@@ -203,15 +206,15 @@ and every implementation passes a shared contract suite under `tests/contract/`.
 
 | Port | Responsibility | First adapter | Milestone |
 |------|----------------|---------------|-----------|
-| `Clock` | monotonic time, injectable | `SystemClock`, `FakeClock` | M0 (done) |
-| `Backend` | send a request to a replica, stream the response, surface timings | `LlamaCppBackend` (httpx) | M1 |
-| `BackendPool` / `ReplicaDiscovery` | list replica endpoints | static config; k8s EndpointSlice | M1 / M6 |
-| `HealthProbe` | active liveness of one replica | HTTP `GET /health` | M1 |
-| `MetricsSource` | one metrics sample per replica | llama.cpp Prometheus text scraper | M3 |
-| `Tokenizer` | render chat template, return token ids | HF `tokenizers` + template; char-block fallback | M3 |
-| `RoutingPolicy` (domain) | choose a replica from states + prefix matches | five strategies | M1 / M3 |
-| `Scorer` (domain) | score one replica in [0, 1] | prefix, queue, kv | M3 |
-| `ResultsSink` (loadgen) | persist one row per request | Parquet writer | M2 |
+| `Clock` | monotonic time, injectable | `SystemClock`, `FakeClock` | done (M0) |
+| `Backend` | send a request to a replica, stream the response | `HttpxBackend` | done (M1) |
+| `ReplicaDiscovery` | list replica endpoints | static config; `KubernetesDiscovery` (EndpointSlices) | done (M1, M6) |
+| `HealthProbe` | active liveness of one replica | `HttpHealthProbe` (`GET /health`) | done (M1) |
+| `MetricsSource` | one metrics sample per replica | `LlamaCppMetricsSource`; `FreezingMetricsSource` (fault injection) | done (M1, M4) |
+| `Tokenizer` | render chat template, return token ids | `HfChatTokenizer`; `CharTokenizer` fallback | done (M3) |
+| `RouterTelemetry` | report decisions, latencies, sheds, ejections | `PrometheusTelemetry`; `RecordingTelemetry` (tests) | done (M1) |
+| `RoutingPolicy` (domain) | choose a replica from views + prefix matches | five strategies | done (M1, M3) |
+| `Scorer` (domain) | score one replica in [0, 1] | prefix, queue, kv | done (M3) |
 
 A vLLM backend is not implemented (it can't run on this testbed); the `Backend` port keeps room
 for one.
@@ -282,12 +285,21 @@ auto-tuned weights).
 
 ## 8. Admission control
 
-- One global bounded queue (default 64 entries) with a per-request max wait (default 2 s).
-- A request is shed with `429` when the queue is full, or when its estimated wait (queue
-  position × recent dispatch interval) exceeds the max wait. `Retry-After` is that estimate,
-  rounded up and clamped to [1, 30] s.
-- Priority classes: `batch` requests are shed first once the queue passes 50% full.
-- The queue is the backpressure mechanism: nothing upstream of it buffers without bound.
+Implemented in `application/admission.py`; opt-in (`admission.enabled`).
+
+- **Dispatch limit:** the pool may hold `floor(Σ slots of routable replicas × oversubscription)`
+  requests (default oversubscription 1.5, so replicas never idle between dispatches). Beyond
+  that, requests wait in one bounded queue (default 64 entries), interactive before batch, FIFO
+  within a class.
+- **Shedding (`429` + `Retry-After`):** queue full; a `batch` request while the queue is more
+  than half full; a request whose estimated wait exceeds `max_wait_s` (default 2 s); or a request
+  still queued at its deadline.
+- **Wait estimate:** (position + 1) × an EWMA of the gaps between releases, measured only while
+  a backlog exists (idle gaps would make the queue look slower than it is). `Retry-After` is the
+  estimate rounded up and clamped to [1, 30] s.
+- The queue is the router's backpressure: nothing upstream of it buffers without bound. A client
+  that disconnects while queued leaves the queue; a granted slot is always released when the
+  stream ends.
 
 ## 9. Failure modes and degraded behaviour
 
@@ -345,12 +357,45 @@ Applies to every number in the README (rules section 7):
 Dataset for (a): LMSYS-Chat-1M if the owner accepts its Hugging Face terms (never
 redistributed; only the loader and a checksum are committed), otherwise ShareGPT. Decided in M2.
 
-## 12. Out of scope
+## 12. Auto-tuning (M5)
+
+Real runs take minutes each, so the search runs on a **trace-driven simulator**
+(`cachet/simulation/model.py`) that reuses the router's own policies, scorers and prefix index;
+only the replicas are modelled:
+
+- slots run concurrently, extra requests wait in the replica's queue;
+- each slot keeps its last prompt and evicted prompts go to an LRU host cache
+  (`host_cache_tokens`); a request reuses its longest cached prefix at block granularity;
+- prefill is serialised per replica at `prefill_tps`; decode costs `tpot_s` per token.
+
+Per-replica parameters are **calibrated** from real round-robin runs (`analysis/calibrate.py`).
+`cachet tune` runs Optuna (TPE, seeded) over prefix/queue/kv weights in [0, 5],
+oversubscription in [1, 3] and max wait in [0.5, 10] s on a **training** trace, minimising
+simulated p95 TTFT plus a steep penalty for shed rate above 1%. The hand-set default 3:3:2 is
+always trial 0, so the search can only match or beat it on the training trace. The best
+configuration is then scored, still in simulation, on **held-out** traces (a later slice of the
+same workload and a different workload), with the generalisation gap reported. Finally the
+tuned configuration is validated **on real replicas** against the default and round-robin, and
+the simulator's error is reported as the sim-vs-real gap: the simulator is only trusted as far as
+that gap allows.
+
+## 13. Deployment (M6)
+
+`deploy/k8s/base` (kustomize): two router pods (probes on `/healthz` and `/readyz`, requests and
+limits, non-root, read-only root filesystem, image by digest), a PodDisruptionBudget, a
+default-deny NetworkPolicy with explicit allows, and RBAC to read EndpointSlices. Replicas outside
+the cluster (the laptop's pinned llama-server processes) are published through a selector-less
+Service and EndpointSlices; per-replica slots, cache size and speed travel as annotations
+(`cachet.dev/slots`, `cachet.dev/cache-tokens`, `cachet.dev/speed`). The Grafana dashboard is
+generated from `deploy/grafana/make_dashboard.py`; `deploy/observability` runs Prometheus and
+Grafana locally, pinned by digest.
+
+## 14. Out of scope
 
 Auth, API keys and per-tenant rate limiting; multi-model routing; model training; multi-node
 clusters; a vLLM adapter; production absolutes (results are relative speedups on one laptop).
 
-## 13. Open questions
+## 15. Open questions
 
 | # | Question | Status |
 |---|----------|--------|

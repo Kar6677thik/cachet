@@ -1,0 +1,84 @@
+# The replicas run outside the cluster (native llama-server processes pinned to laptop cores,
+# ADR-0003). A selector-less Service plus a hand-maintained EndpointSlice makes them
+# discoverable like in-cluster pods. `make k8s-replicas` writes the host address in the
+# local overlay; 192.0.2.1 is a documentation placeholder (RFC 5737).
+apiVersion: v1
+kind: Service
+metadata:
+  name: llm-replicas
+spec:
+  ports:
+    - name: http
+      port: 80
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: llm-replicas-gpu0
+  labels:
+    kubernetes.io/service-name: llm-replicas
+  annotations:
+    cachet.dev/slots: "4"
+    cachet.dev/cache-tokens: "14000"
+addressType: IPv4
+ports:
+  - name: http
+    port: 9100
+endpoints:
+  - addresses: ["192.0.2.1"]
+    conditions: {ready: true}
+    targetRef: {kind: Pod, name: gpu0}
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: llm-replicas-p0
+  labels:
+    kubernetes.io/service-name: llm-replicas
+  annotations:
+    cachet.dev/slots: "4"
+    cachet.dev/cache-tokens: "14000"
+addressType: IPv4
+ports:
+  - name: http
+    port: 9101
+endpoints:
+  - addresses: ["192.0.2.1"]
+    conditions: {ready: true}
+    targetRef: {kind: Pod, name: p0}
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: llm-replicas-e0
+  labels:
+    kubernetes.io/service-name: llm-replicas
+  annotations:
+    cachet.dev/slots: "4"
+    cachet.dev/cache-tokens: "14000"
+addressType: IPv4
+ports:
+  - name: http
+    port: 9102
+endpoints:
+  - addresses: ["192.0.2.1"]
+    conditions: {ready: true}
+    targetRef: {kind: Pod, name: e0}
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: llm-replicas-e1
+  labels:
+    kubernetes.io/service-name: llm-replicas
+  annotations:
+    cachet.dev/slots: "4"
+    cachet.dev/cache-tokens: "14000"
+addressType: IPv4
+ports:
+  - name: http
+    port: 9103
+endpoints:
+  - addresses: ["192.0.2.1"]
+    conditions: {ready: true}
+    targetRef: {kind: Pod, name: e1}
