@@ -1,0 +1,41 @@
+[{"stream_name":"stdout","time":1.533717422,"data":"11:44:12 commit 0c40ebd6ec9405ab42e57f731c426765d389de0e, experiments ['k3-stub', 'k3-pilot', 'k3-chat']\n"}
+,{"stream_name":"stdout","time":28.737364392,"data":"11:44:39 $ /usr/bin/python3 -m pip install -q uv==0.13.7 vllm==0.33.0\n"}
+,{"stream_name":"stdout","time":320.150179147,"data":"11:49:31 $ uv sync --locked --all-packages --group analysis\n"}
+,{"stream_name":"stdout","time":325.214927828,"data":"11:49:36 $ hf download Qwen/Qwen2.5-1.5B-Instruct --local-dir /tmp/models/qwen2.5-1.5b-instruct\n"}
+,{"stream_name":"stdout","time":342.589847001,"data":"11:49:53 $ hf download anon8231489123/ShareGPT_Vicuna_unfiltered ShareGPT_V3_unfiltered_cleaned_split.json --repo-type dataset --revision 192ab2185289094fc556ec8ce5ce1e8e587154ca --local-dir /tmp/data\n"}
+,{"stream_name":"stdout","time":355.794747421,"data":"11:50:06 ShareGPT_V3_unfiltered_cleaned_split.json: sha256 verified\n"}
+,{"stream_name":"stdout","time":355.79497123,"data":"11:50:06 $ nvidia-smi\n"}
+,{"stream_name":"stdout","time":356.183860195,"data":"11:50:07 $ lscpu\n"}
+,{"stream_name":"stdout","time":358.240994913,"data":"11:50:09 $ free -g\n"}
+,{"stream_name":"stdout","time":358.279975967,"data":"11:50:09 $ /usr/bin/python3 -c import vllm, torch; print(vllm.__version__, torch.__version__)\n"}
+,{"stream_name":"stdout","time":379.567315886,"data":"11:50:30 $ /tmp/cachet/.venv/bin/python -m analysis.decision_time --tokenizer-dir /tmp/models/qwen2.5-1.5b-instruct --out /kaggle/working/results/microbench\n"}
+,{"stream_name":"stdout","time":392.238781242,"data":"11:50:43 experiment k3-stub (CPU only)\n"}
+,{"stream_name":"stdout","time":392.238982093,"data":"11:50:43 $ /tmp/cachet/.venv/bin/python -m loadgen bench experiments/kaggle/k3-stub.yaml --results /kaggle/working/results\n"}
+,{"stream_name":"stdout","time":1207.941409421,"data":"12:04:19 experiment k3-stub exit 0\n"}
+,{"stream_name":"stdout","time":1207.9419697,"data":"12:04:19 $ /tmp/cachet/.venv/bin/python analysis/summarize.py /kaggle/working/results/k3-stub/20261204T115043Z\n"}
+,{"stream_name":"stdout","time":1208.891715124,"data":"12:04:20 $ /tmp/cachet/.venv/bin/python analysis/plots.py /kaggle/working/results/k3-stub/20261204T115043Z\n"}
+,{"stream_name":"stdout","time":1213.667356847,"data":"12:04:24 $ /tmp/cachet/.venv/bin/python analysis/overhead.py /kaggle/working/results/k3-stub/20261204T115043Z\n"}
+,{"stream_name":"stdout","time":1214.640959247,"data":"12:04:25 $ bash deploy/kaggle/replicas.sh start\n"}
+,{"stream_name":"stdout","time":1431.952809749,"data":"12:08:03 replicas ready after 217s\n"}
+,{"stream_name":"stdout","time":1431.953315809,"data":"12:08:03 experiment k3-pilot\n"}
+,{"stream_name":"stdout","time":1431.953333825,"data":"12:08:03 $ /tmp/cachet/.venv/bin/python -m loadgen bench experiments/kaggle/k3-pilot.yaml --results /kaggle/working/results\n"}
+,{"stream_name":"stdout","time":2342.355170422,"data":"12:23:13 experiment k3-pilot exit 0\n"}
+,{"stream_name":"stdout","time":2342.355413918,"data":"12:23:13 $ /tmp/cachet/.venv/bin/python analysis/summarize.py /kaggle/working/results/k3-pilot/20261204T120803Z\n"}
+,{"stream_name":"stdout","time":2342.765402591,"data":"12:23:13 $ /tmp/cachet/.venv/bin/python analysis/plots.py /kaggle/working/results/k3-pilot/20261204T120803Z\n"}
+,{"stream_name":"stdout","time":2344.224387504,"data":"12:23:15 $ /tmp/cachet/.venv/bin/python analysis/saturation.py /kaggle/working/results/k3-pilot/20261204T120803Z\n"}
+,{"stream_name":"stdout","time":2344.271716862,"data":"12:23:15 saturation: 2.0\n"}
+,{"stream_name":"stdout","time":2344.272031253,"data":"12:23:15 experiment k3-chat at saturation 2.0 rps\n"}
+,{"stream_name":"stdout","time":2344.272103485,"data":"12:23:15 $ /tmp/cachet/.venv/bin/python -m loadgen bench experiments/kaggle/k3-chat.yaml --results /kaggle/working/results --saturation-rps 2.0\n"}
+,{"stream_name":"stdout","time":7957.433324279,"data":"13:56:48 experiment k3-chat exit 0\n"}
+,{"stream_name":"stdout","time":7957.433841417,"data":"13:56:48 $ /tmp/cachet/.venv/bin/python analysis/summarize.py /kaggle/working/results/k3-chat/20261204T122315Z\n"}
+,{"stream_name":"stdout","time":7958.098739078,"data":"13:56:49 $ /tmp/cachet/.venv/bin/python analysis/plots.py /kaggle/working/results/k3-chat/20261204T122315Z\n"}
+,{"stream_name":"stdout","time":7959.644157766,"data":"13:56:50 $ /tmp/cachet/.venv/bin/python -m analysis.sim_vs_real /kaggle/working/results/k3-chat/20261204T122315Z --calibration experiments/kaggle/calibration.yaml --tokenizer-dir /tmp/models/qwen2.5-1.5b-instruct\n"}
+,{"stream_name":"stdout","time":8002.24864897,"data":"13:57:33 $ bash deploy/kaggle/replicas.sh stop\n"}
+,{"stream_name":"stdout","time":8002.310342025,"data":"13:57:33 done\n"}
+,{"stream_name":"stderr","time":8005.141493742,"data":"/usr/local/lib/python3.13/dist-packages/mistune.py:435: SyntaxWarning: invalid escape sequence '\\|'\n"}
+,{"stream_name":"stderr","time":8005.141530162,"data":"  cells[i][c] = re.sub('\\\\\\\\\\|', '|', cell)\n"}
+,{"stream_name":"stderr","time":8005.417102329,"data":"/usr/local/lib/python3.13/dist-packages/nbconvert/filters/filter_links.py:36: SyntaxWarning: invalid escape sequence '\\_'\n"}
+,{"stream_name":"stderr","time":8005.417123923,"data":"  text = re.sub(r'_', '\\_', text) # Escape underscores in display text\n"}
+,{"stream_name":"stderr","time":8006.433870928,"data":"[NbConvertApp] Converting notebook __script__.ipynb to html\n"}
+,{"stream_name":"stderr","time":8007.702451943,"data":"[NbConvertApp] Writing 321449 bytes to __results__.html\n"}
+]

@@ -1,0 +1,7 @@
+{"run": "round_robin-chat-rate0.25-rep0", "peak_rss_kib": 142684}
+{"run": "round_robin-chat-rate0.5-rep0", "peak_rss_kib": 142520}
+{"run": "round_robin-chat-rate0.75-rep0", "peak_rss_kib": 142640}
+{"run": "round_robin-chat-rate1-rep0", "peak_rss_kib": 142640}
+{"run": "round_robin-chat-rate1.5-rep0", "peak_rss_kib": 142644}
+{"run": "round_robin-chat-rate2-rep0", "peak_rss_kib": 142620}
+{"run": "round_robin-chat-rate3-rep0", "peak_rss_kib": 142988}
