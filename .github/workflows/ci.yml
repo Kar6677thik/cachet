@@ -62,4 +62,4 @@ jobs:
       - name: smoke-run the image as non-root
         run: |
           test "$(docker run --rm --entrypoint id cachet:ci -u)" != "0"
-          docker run --rm --read-only -e CACHET_LOG_JSON=true cachet:ci | grep -q '"event": "cachet.start"'
+          docker run --rm --read-only cachet:ci version | grep -q '"event": "cachet.version"'

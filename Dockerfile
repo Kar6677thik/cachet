@@ -32,4 +32,5 @@ ENV PATH=/app/.venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     CACHET_LOG_JSON=true
 USER 10001
-ENTRYPOINT ["python", "-m", "cachet"]
+ENTRYPOINT ["cachet"]
+CMD ["serve"]
