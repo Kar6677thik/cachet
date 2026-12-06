@@ -12,9 +12,9 @@ tokenizes each prompt the way the model does, tracks which replica holds which p
 scores replicas on cached prefix, queue length and free KV cache. When the pool is full, it
 answers 429 with Retry-After instead of letting requests time out.
 
-[![Cachet in 90 seconds: what it does, how it routes, what was measured](docs/media/cachet-overview.gif)](docs/media/cachet-overview.mp4)
+[![Cachet overview: what it does, how it routes, what was measured](docs/media/cachet-overview.gif)](docs/media/cachet-overview.mp4)
 
-**[Watch the 90-second overview (MP4)](docs/media/cachet-overview.mp4).** The film is rendered
+**[Watch the full overview, 1 min 34 s (MP4)](docs/media/cachet-overview.mp4).** The film is rendered
 from [an HTML scene file](docs/media/explainer/index.html) by
 [a script](docs/media/explainer/render.mjs); its measured numbers come from the committed
 results linked below.
@@ -26,12 +26,12 @@ replicas sharing the other). Open-loop Poisson load, 3 repetitions, medians.
 
 | what | result | evidence |
 |---|---|---|
-| Real multi-turn chat (ShareGPT), p95 time to first token | **−56%** at 0.8× and **−80%** at 1.1× round-robin saturation | [session 3](docs/results/kaggle-session-3.md), [raw](results/k3-chat/20261204T122315Z) |
+| Real multi-turn chat (ShareGPT), p95 time to first token | **−56%** at 0.8× and **−80%** at 1.1× round-robin saturation | [session 3](docs/results/kaggle-session-3.md), [raw data](results/k3-chat/20261204T122315Z) |
 | Prompt tokens served from cache, chat | **≈ 50%** against 22–25% for round-robin, at every load | same runs |
-| Agentic workload (24 shared system prompts), p95 TTFT | **−52% to −88%** against round-robin | [session 1](docs/results/kaggle-session-1.md), [raw](results/k-policies/20261202T194302Z) |
-| Overload at 3× saturation, admission control off → on | failed requests **60.9% → 0%**, **2.5×** as many served | [session 2](docs/results/kaggle-session-2.md), [raw](results/k2-admission/20261204T062141Z) |
+| Agentic workload (24 shared system prompts), p95 TTFT | **−52% to −88%** against round-robin | [session 1](docs/results/kaggle-session-1.md), [raw data](results/k-policies/20261202T194302Z) |
+| Overload at 3× saturation, admission control off → on | failed requests **60.9% → 0%**, **2.5×** as many served | [session 2](docs/results/kaggle-session-2.md), [raw data](results/k2-admission/20261204T062141Z) |
 | Routing decision time, p99 | **49 µs** (target ≤ 200 µs) | [microbenchmark](results/microbench/20261204T115038Z) |
-| Router overhead and throughput | **missed:** +1.95 ms p50 (target ≤ 1 ms); 158.7 of 250 req/s | [stub runs](results/k3-stub/20261204T115043Z) |
+| Router overhead and throughput | **missed:** +1.95 ms p50 (target ≤ 1 ms); 158.7 of 250 req/s served | [stub runs](results/k3-stub/20261204T115043Z) |
 
 Every number traces to raw Parquet files, the commit, the seed and a hardware manifest under
 [`results/`](results). Predictions were committed before sessions 2 and 3, and the ones that
@@ -82,7 +82,7 @@ How one request is routed:
    it, so one hash names a whole prefix. Each replica has an LRU of block hashes sized to its
    KV cache.
 3. **Score every replica:** the share of the prompt's blocks it holds, its queue per unit of
-   capacity, and its free KV cache, weighted 3 : 3 : 2. The best score wins; the response
+   capacity, and its free KV cache, weighted 3:3:2. The best score wins; the response
    carries `x-cachet-replica`.
 
 What is in the box:
@@ -155,7 +155,7 @@ tables, caveats and the commit it ran from.
 ### Multi-turn chat (session 3)
 
 ShareGPT conversations of up to 6 turns, with think time between turns (mean 5 s). Round-robin
-saturates at 2.0 conversations/s, about 3.6 requests/s.
+saturates at 2.0 conv/s, about 3.6 req/s.
 [Write-up](docs/results/kaggle-session-3.md) · [raw data](results/k3-chat/20261204T122315Z).
 
 | load | round_robin | least_requests | consistent_hash | weighted_scorer (3:3:2) | hit rate, scorer vs RR |

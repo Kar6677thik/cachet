@@ -50,6 +50,7 @@
   .light { background: var(--field); color: var(--field-ink); }
   .accent-field { background: var(--accent); color: var(--field-ink); }
   .abs { position: absolute; }
+  h1, h2, .lead, .body { text-wrap: balance; }
   h1, h2 { font-weight: 600; letter-spacing: -0.04em; line-height: 0.92; font-size: var(--s-head); }
   .lead { font-size: var(--s-lead); line-height: 1.12; font-weight: 600; letter-spacing: -0.02em; }
   .body { font-size: var(--s-body); line-height: 1.42; }
@@ -57,6 +58,7 @@
   .display { font-size: var(--s-display); font-weight: 600; letter-spacing: -0.05em; line-height: 0.85; }
   .muted { color: var(--muted); }
   .light .muted { color: var(--field-muted); }
+  .light [data-ui] .muted { color: var(--muted); }
   code, .mono, .chip, .term .line { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
   code, .mono { font-family: var(--mono); font-size: var(--s-small); line-height: 1.6; }
 
@@ -74,11 +76,11 @@
   .log .row b { font-weight: 600; color: var(--accent); }
 
   /* replicas (scene 2) */
-  .replica { position: absolute; top: 470px; width: 533px; height: 500px; padding: 28px 30px; }
+  .replica { position: absolute; top: 420px; width: 533px; height: 500px; padding: 28px 30px; }
   .replica .name { display: flex; align-items: baseline; gap: 16px; padding-bottom: 18px; border-bottom: 1px solid #34373c; }
   .replica .name strong { font-size: var(--s-lead); font-weight: 600; letter-spacing: -0.02em; }
   .turn { position: absolute; left: 30px; right: 30px; height: 120px; }
-  .track { position: relative; height: 26px; margin: 12px 0 10px; background: #2c2f33; border-radius: 3px; overflow: hidden; }
+  .track { position: relative; height: 26px; margin: 8px 0 6px; background: #2c2f33; border-radius: 3px; overflow: hidden; }
   .track i { position: absolute; top: 0; bottom: 0; }
   .track .cached { background: var(--accent); left: 0; }
   .track .computed { background: #8b8e94; }
@@ -86,7 +88,7 @@
   /* how it routes (scene 3) */
   .stmt { position: absolute; left: var(--m); width: 700px; padding-left: 34px; }
   .stmt .bar { position: absolute; left: 0; top: 6px; width: 8px; height: 104px; background: var(--accent); }
-  .stage { position: absolute; left: 900px; top: 120px; width: 900px; height: 840px; padding: 44px 40px; }
+  .stage { position: absolute; left: 900px; top: 112px; width: 900px; height: 840px; padding: 44px 40px; }
   .state { position: absolute; inset: 44px 40px; }
   .chips { display: flex; flex-wrap: wrap; gap: 10px; }
   .chip { font-family: var(--mono); font-size: var(--s-small); padding: 6px 12px; background: var(--raised); border-radius: 4px; white-space: pre; }
@@ -129,7 +131,7 @@
   <h1 class="abs in" data-at="0.5" style="left:518px; top:300px; width:1150px">Route every prompt to its warm cache.</h1>
   <p class="abs body in" data-at="1.1" style="left:518px; top:520px; width:1080px">Cachet is an open-source load balancer for LLM inference. It sends each OpenAI-compatible request to the replica that already holds its prompt prefix in KV cache.</p>
   <div class="abs log in" data-ui data-at="1.9" style="left:518px; top:800px; width:1282px; height:420px">
-    <div class="head"><span>Router log</span><span>policy: weighted_scorer 3 : 3 : 2</span></div>
+    <div class="head"><span>Router log</span><span>policy: weighted_scorer 3:3:2</span></div>
     <div class="row in" data-at="2.6"><span>POST /v1/chat/completions</span><span>conversation 7, turn 3</span><b>g1</b><span>1,184 of 1,296 tokens cached</span></div>
     <div class="row in" data-at="3.4"><span>POST /v1/chat/completions</span><span>conversation 12, turn 1</span><b>g0b</b><span>first turn, nothing to reuse</span></div>
     <div class="row in" data-at="4.2"><span>POST /v1/chat/completions</span><span>conversation 7, turn 4</span><b>g1</b><span>1,309 of 1,421 tokens cached</span></div>
@@ -140,22 +142,22 @@
 <section class="scene light" id="s2" data-start="8" data-end="21">
   <h2 class="abs in" data-at="8.6" style="left:120px; top:112px">Round-robin forgets.</h2>
   <p class="abs body in" data-at="9.0" style="left:120px; top:240px; width:1080px">Turn three of a conversation resends turns one and two. On a replica that has not seen them, that history is computed again.</p>
-  <div class="abs" style="left:1300px; top:118px; width:500px">
+  <div class="abs" style="left:1300px; top:122px; width:500px">
     <div class="phase" id="phaseA"><div class="lead">Round-robin</div><div class="body muted">three replicas, three cold prefills</div></div>
     <div class="phase abs" id="phaseB" style="top:0"><div class="lead">Cachet</div><div class="body muted">one replica, one warm prefix</div></div>
   </div>
   <div class="replica" data-ui style="left:120px" id="r-g1"><div class="name"><strong>g1</strong><span class="small muted">GPU 1 to itself, 16 sequences</span></div></div>
   <div class="replica" data-ui style="left:693px" id="r-g0a"><div class="name"><strong>g0a</strong><span class="small muted">GPU 0, shared, 8 sequences</span></div><p class="small muted idle" style="margin-top:28px">Free for other conversations</p></div>
   <div class="replica" data-ui style="left:1267px" id="r-g0b"><div class="name"><strong>g0b</strong><span class="small muted">GPU 0, shared, 8 sequences</span></div><p class="small muted idle" style="margin-top:28px">Free for other conversations</p></div>
-  <p class="abs body" style="left:120px; top:990px"><span id="totalA">Prompt tokens computed for three turns: <strong>2,737</strong></span><span id="totalB" class="abs" style="left:0; top:0; white-space:nowrap">Prompt tokens computed for three turns: <strong>1,407</strong></span></p>
+  <p class="abs body" style="left:120px; top:968px"><span id="totalA">Prompt tokens computed for three turns: <strong>2,737</strong></span><span id="totalB" class="abs" style="left:0; top:0; white-space:nowrap">Prompt tokens computed for three turns: <strong>1,407</strong></span></p>
 </section>
 
 <!-- 3. How it routes -->
 <section class="scene dark" id="s3" data-start="21" data-end="42">
-  <h2 class="abs lead in" data-at="21.4" style="left:120px; top:130px; font-size:var(--s-lead); line-height:1.1">How Cachet routes a request</h2>
-  <div class="stmt" id="st1" style="top:262px"><div class="bar"></div><p class="lead">Render and tokenize.</p><p class="body">With the model's own chat template and tokenizer, so counts match the replica.</p></div>
-  <div class="stmt" id="st2" style="top:492px"><div class="bar"></div><p class="lead">Cut into 16-token blocks.</p><p class="body">Each hash covers every block before it, so one hash names a whole prefix.</p></div>
-  <div class="stmt" id="st3" style="top:722px"><div class="bar"></div><p class="lead">Score every replica.</p><p class="body">Cached prefix, queue per unit of capacity and free KV cache, weighted 3 : 3 : 2.</p></div>
+  <h2 class="abs in" data-at="21.4" style="left:120px; top:112px">How it routes.</h2>
+  <div class="stmt" id="st1" style="top:280px"><div class="bar"></div><p class="lead">Render and tokenize.</p><p class="body">With the model's own chat template and tokenizer, so counts match the replica.</p></div>
+  <div class="stmt" id="st2" style="top:505px"><div class="bar"></div><p class="lead">Cut into 16-token blocks.</p><p class="body">Each hash covers every block before it, so one hash names a whole prefix.</p></div>
+  <div class="stmt" id="st3" style="top:730px"><div class="bar"></div><p class="lead">Score every replica.</p><p class="body">Cached prefix, queue per unit of capacity and free KV cache, weighted 3:3:2.</p></div>
   <div class="stage in" data-ui data-at="21.6">
     <div class="state" id="state1">
       <p class="small muted" style="margin-bottom:12px">POST /v1/chat/completions</p>
@@ -201,14 +203,15 @@
 <section class="scene light" id="s4" data-start="42" data-end="52">
   <h2 class="abs in" data-at="42.6" style="left:120px; top:112px; width:900px">When the pool is full, it says so.</h2>
   <p class="abs body in" data-at="43.1" style="left:120px; top:330px; width:860px">A bounded priority queue sheds batch traffic first and answers 429 with Retry-After, instead of letting requests wait out a timeout.</p>
-  <div class="abs term in" data-ui data-at="43.6" style="left:1080px; top:112px; width:720px; height:430px">
+  <div class="abs term in" data-ui data-at="43.6" style="left:1080px; top:112px; width:720px; height:470px">
     <div class="line" style="font-size:24px">HTTP/1.1 <span class="prompt">429 Too Many Requests</span></div>
     <div class="line" style="font-size:24px">retry-after: 2</div>
     <div class="line" style="font-size:24px">content-type: application/json</div>
     <div class="line" style="font-size:24px"> </div>
     <div class="line" style="font-size:24px">{"error": {</div>
     <div class="line" style="font-size:24px">  "message": "shedding batch traffic",</div>
-    <div class="line" style="font-size:24px">  "type": "rate_limit_exceeded", "code": 429}}</div>
+    <div class="line" style="font-size:24px">  "type": "rate_limit_exceeded",</div>
+    <div class="line" style="font-size:24px">  "code": 429}}</div>
   </div>
   <div class="abs in" data-at="45.0" style="left:120px; top:640px">
     <div class="display">60.9% → 0%</div>
@@ -223,7 +226,7 @@
 
 <!-- 5. Testbed -->
 <section class="scene dark" id="s5" data-start="52" data-end="58">
-  <h2 class="abs lead in" data-at="52.5" style="left:120px; top:130px; font-size:var(--s-lead); line-height:1.1">Measured, not simulated</h2>
+  <h2 class="abs in" data-at="52.5" style="left:120px; top:112px">Measured, not simulated.</h2>
   <div class="abs in" data-at="52.9" style="left:120px; right:120px; top:300px; display:flex; justify-content:space-between; align-items:baseline">
     <span class="lead muted" style="font-weight:500">Measured on</span>
     <span class="lead">vLLM 0.33</span><span class="lead">Qwen2.5-1.5B</span><span class="lead">2× Tesla T4</span><span class="lead">ShareGPT chat</span>
@@ -245,8 +248,8 @@
   <div class="abs" style="left:120px; top:96px">
     <div class="display" id="fig">−80%</div>
   </div>
-  <p class="abs lead" id="claim" style="left:120px; top:330px; width:1300px"></p>
-  <p class="abs small muted" id="legend" style="left:120px; top:440px; width:1100px"></p>
+  <p class="abs lead" id="claim" style="left:120px; top:322px; width:1300px"></p>
+  <p class="abs small muted" id="legend" style="left:120px; top:462px; width:1680px"></p>
   <div id="bars"></div>
 </section>
 
@@ -270,15 +273,15 @@
 <!-- 8. Try it -->
 <section class="scene accent-field" id="s8" data-start="82" data-end="94">
   <div class="abs in" data-at="82.6" style="left:120px; bottom:120px; width:720px">
-    <h2 style="font-size:var(--s-head)">Try it in two minutes.</h2>
+    <h2 style="font-size:var(--s-head)">Try it in<br>two minutes.</h2>
     <p class="body" style="margin-top:36px">make demo starts three stub replicas and the router, then runs round-robin and Cachet side by side. No GPU needed.</p>
   </div>
-  <div class="abs term in" data-ui data-at="83.0" style="left:940px; top:330px; width:860px; height:300px">
+  <div class="abs term in" data-ui data-at="83.0" style="left:940px; top:604px; width:860px; height:232px">
     <div class="line"><span class="prompt">$ </span><span id="ty1"></span></div>
     <div class="line"><span class="prompt">$ </span><span id="ty2"></span></div>
     <div class="line"><span class="prompt">$ </span><span id="ty3"></span><span class="caret" id="caret"></span></div>
   </div>
-  <p class="abs lead in" data-at="88.5" style="left:940px; top:680px">github.com/Kar6677thik/cachet</p>
+  <p class="abs lead in" data-at="88.5" style="left:940px; top:880px">github.com/Kar6677thik/cachet</p>
 </section>
 
 <script>
@@ -298,7 +301,7 @@ const MAXTOK = 1407, TRACK = 473;
 function makeTurn(parent, k, cached, computed, caption, idx) {
   const d = document.createElement("div");
   d.className = "turn";
-  d.style.top = `${110 + idx * 124}px`;
+  d.style.top = `${128 + idx * 128}px`;
   d.innerHTML = `<div class="small">Conversation 7, turn ${k}</div>
     <div class="track"><i class="cached" style="width:${cached / MAXTOK * TRACK}px"></i>
     <i class="computed" style="left:${cached / MAXTOK * TRACK}px; width:${computed / MAXTOK * TRACK}px"></i></div>
@@ -363,7 +366,7 @@ LOADS.forEach((load, g) => {
     barEls.push({ b, label, g, k });
   });
   const gl = document.createElement("div");
-  gl.className = "abs small muted";
+  gl.className = "abs small muted grouplabel";
   gl.style.left = `${g * 5 * (COLW + GAP)}px`;
   gl.style.width = `${4 * COLW + 3 * GAP}px`;
   gl.style.top = "1018px";
@@ -446,6 +449,7 @@ function render(t) {
   document.getElementById("claim").textContent = claims[which][1];
   document.getElementById("legend").textContent = claims[which][2];
   for (const id of ["fig", "claim", "legend"]) document.getElementById(id).style.opacity = textP;
+  for (const el of document.querySelectorAll(".grouplabel")) el.style.opacity = fade(t, 59.2);
   barEls.forEach(({ b, label, g, k }, n) => {
     const grow = ease((t - (59.2 + n * 0.12)) / 1.1);
     const hp = P95[g][k] / 3206 * CHART_H;
