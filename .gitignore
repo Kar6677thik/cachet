@@ -1,5 +1,6 @@
 # environments and secrets
 .venv/
+.venv-win/
 .env
 *.env.local
 
@@ -34,3 +35,6 @@ tmp/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# downloaded engine binaries
+tools/
