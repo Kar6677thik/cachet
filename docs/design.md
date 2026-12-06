@@ -61,7 +61,7 @@ target that is missed is reported as missed.
 | N5 | Failure detection: a killed replica is out of rotation within **≤ 2 s**; after ejection, new requests see **0** errors caused by it | M4 failure-injection experiment |
 | N6 | Shed rate **< 1%** at offered loads below measured pool saturation (also the auto-tuner's constraint X = 1%) | loadgen status column |
 | N7 | Router memory: **≤ 256 MiB RSS** with a full prefix index | process metrics |
-| N8 | TTFT SLOs: **deliberately not set yet.** Absolute TTFT depends on hardware we have not measured. They are set after the M2 baselines, from data | M2 |
+| N8 | TTFT SLOs, set from the M2 chat baselines ([Kaggle session 3](results/kaggle-session-3.md)): on the Kaggle pool, multi-turn chat at ≤ 0.8 × round-robin saturation, **p95 TTFT ≤ 750 ms, p99 ≤ 1,000 ms** (the 3:3:2 weighted scorer's worst repetition, rounded up to 250 ms). Testbed-specific; chosen after seeing the data | `k3-chat` |
 
 ## 3. Testbed and capacity estimates
 
