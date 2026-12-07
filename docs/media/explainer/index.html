@@ -131,7 +131,7 @@
   <h1 class="abs in" data-at="0.5" style="left:518px; top:300px; width:1150px">Route every prompt to its warm cache.</h1>
   <p class="abs body in" data-at="1.1" style="left:518px; top:520px; width:1080px">Cachet is an open-source load balancer for LLM inference. It sends each OpenAI-compatible request to the replica that already holds its prompt prefix in KV cache.</p>
   <div class="abs log in" data-ui data-at="1.9" style="left:518px; top:800px; width:1282px; height:420px">
-    <div class="head"><span>Router log</span><span>policy: weighted_scorer 3:3:2</span></div>
+    <div class="head"><span>Router log, illustrative</span><span>policy: weighted_scorer 3:3:2</span></div>
     <div class="row in" data-at="2.6"><span>POST /v1/chat/completions</span><span>conversation 7, turn 3</span><b>g1</b><span>1,184 of 1,296 tokens cached</span></div>
     <div class="row in" data-at="3.4"><span>POST /v1/chat/completions</span><span>conversation 12, turn 1</span><b>g0b</b><span>first turn, nothing to reuse</span></div>
     <div class="row in" data-at="4.2"><span>POST /v1/chat/completions</span><span>conversation 7, turn 4</span><b>g1</b><span>1,309 of 1,421 tokens cached</span></div>
@@ -149,6 +149,7 @@
   <div class="replica" data-ui style="left:120px" id="r-g1"><div class="name"><strong>g1</strong><span class="small muted">GPU 1 to itself, 16 sequences</span></div></div>
   <div class="replica" data-ui style="left:693px" id="r-g0a"><div class="name"><strong>g0a</strong><span class="small muted">GPU 0, shared, 8 sequences</span></div><p class="small muted idle" style="margin-top:28px">Free for other conversations</p></div>
   <div class="replica" data-ui style="left:1267px" id="r-g0b"><div class="name"><strong>g0b</strong><span class="small muted">GPU 0, shared, 8 sequences</span></div><p class="small muted idle" style="margin-top:28px">Free for other conversations</p></div>
+  <p class="abs small muted in" data-at="9.6" style="right:120px; top:978px">Illustrative token counts</p>
   <p class="abs body" style="left:120px; top:968px"><span id="totalA">Prompt tokens computed for three turns: <strong>2,737</strong></span><span id="totalB" class="abs" style="left:0; top:0; white-space:nowrap">Prompt tokens computed for three turns: <strong>1,407</strong></span></p>
 </section>
 
@@ -159,6 +160,7 @@
   <div class="stmt" id="st2" style="top:505px"><div class="bar"></div><p class="lead">Cut into 16-token blocks.</p><p class="body">Each hash covers every block before it, so one hash names a whole prefix.</p></div>
   <div class="stmt" id="st3" style="top:730px"><div class="bar"></div><p class="lead">Score every replica.</p><p class="body">Cached prefix, queue per unit of capacity and free KV cache, weighted 3:3:2.</p></div>
   <div class="stage in" data-ui data-at="21.6">
+    <p class="abs small muted" style="right:40px; top:44px; z-index:2">Illustration</p>
     <div class="state" id="state1">
       <p class="small muted" style="margin-bottom:12px">POST /v1/chat/completions</p>
       <pre class="mono" style="white-space:pre; color:var(--ink)">{"messages": [

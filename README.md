@@ -133,7 +133,11 @@ cat > cachet.yaml <<'EOF'
 replicas:
   - {id: a, url: "http://10.0.0.11:8000", slots: 16, cache_tokens: 16384}
   - {id: b, url: "http://10.0.0.12:8000", slots: 8, cache_tokens: 16384}
-routing: {policy: weighted_scorer, weights: {prefix: 3, queue: 3, kv: 2}}
+routing:
+  policy: weighted_scorer
+  weights: {prefix: 3, queue: 3, kv: 2}
+  tokenizer: {kind: hf, path: models/qwen2.5-1.5b-instruct}   # the replicas' model directory
+admission: {enabled: true}   # off by default; on, overload gets 429 + Retry-After
 EOF
 uv run cachet serve --config cachet.yaml --port 8080
 ```
@@ -166,10 +170,14 @@ saturates at 2.0 conv/s, about 3.6 req/s.
 
 ![p95 TTFT by policy on chat](results/k3-chat/20261204T122315Z/plots/ttft_p95-chat.png)
 
-- The weighted scorer's range is separated from every other policy's at every load.
+- The weighted scorer has the lowest median p95 at every load. Its range is separated from
+  every other policy's at 0.8× and 1.1×; at 0.5× it overlaps consistent hashing's
+  (381–508 vs 419–608 ms).
 - Much of the gain over round-robin is load balancing on an unequal pool: least-requests alone
-  cuts p95 by 72% at 1.1×. Prefix affinity adds a further 27–29% over least-requests at every
-  load.
+  cuts p95 by 72% at 1.1×. The weighted scorer's median p95 is a further 27–29% below
+  least-requests at every load, with separated ranges. That compares whole policies: the scorer
+  adds prefix affinity and a KV term to the queue term, and these runs do not separate their
+  contributions.
 - Two predictions were wrong: the gain at 0.5× was not small, and at 1.1× it was close to the
   agentic result rather than well short of it.
 

@@ -6,7 +6,7 @@
 // The page exposes render(t); each frame calls it and takes a screenshot, so the film does not
 // depend on the speed of the machine. Needs Node 22+ (global WebSocket) and a Chrome or Edge.
 import { spawn } from "node:child_process";
-import { mkdirSync, writeFileSync, mkdtempSync } from "node:fs";
+import { mkdirSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -32,60 +32,78 @@ async function json(path) {
   throw new Error("Chrome did not start");
 }
 
-const targets = await json("/json/list");
-const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
-await new Promise((r) => ws.addEventListener("open", r, { once: true }));
-let nextId = 0;
-const pending = new Map();
-ws.addEventListener("message", (e) => {
-  const msg = JSON.parse(e.data);
-  if (msg.id && pending.has(msg.id)) {
-    const { ok, fail } = pending.get(msg.id);
-    pending.delete(msg.id);
-    msg.error ? fail(new Error(msg.error.message)) : ok(msg.result);
+let ws;
+try {
+  const targets = await json("/json/list");
+  ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+  await new Promise((r) => ws.addEventListener("open", r, { once: true }));
+  let nextId = 0;
+  const pending = new Map();
+  ws.addEventListener("message", (e) => {
+    const msg = JSON.parse(e.data);
+    if (msg.id && pending.has(msg.id)) {
+      const { ok, fail } = pending.get(msg.id);
+      pending.delete(msg.id);
+      msg.error ? fail(new Error(msg.error.message)) : ok(msg.result);
+    }
+  });
+  const send = (method, params = {}) => new Promise((ok, fail) => {
+    const id = ++nextId;
+    pending.set(id, { ok, fail });
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+  const evaluate = async (expression) =>
+    (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result.value;
+
+  await send("Emulation.setDeviceMetricsOverride", { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
+  await send("Page.enable");
+  await send("Page.navigate", { url: page });
+  const ready = `location.href === ${JSON.stringify(page)} && document.readyState === "complete"`;
+  for (let i = 0; !(await evaluate(ready)); i++) {
+    if (i > 300) throw new Error("the explainer page did not load");
+    await new Promise((r) => setTimeout(r, 100));
   }
-});
-const send = (method, params = {}) => new Promise((ok, fail) => {
-  const id = ++nextId;
-  pending.set(id, { ok, fail });
-  ws.send(JSON.stringify({ id, method, params }));
-});
-const evaluate = async (expression) =>
-  (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result.value;
+  await evaluate("document.fonts.ready.then(() => document.fonts.size)");
+  const loaded = await evaluate("[...document.fonts].filter(f => f.status === 'loaded').map(f => f.family).join(',')");
+  if (!loaded.includes("Bricolage")) throw new Error(`web fonts did not load: ${loaded}`);
 
-await send("Emulation.setDeviceMetricsOverride", { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
-await send("Page.enable");
-await send("Page.navigate", { url: page });
-while ((await evaluate("document.readyState")) !== "complete") await new Promise((r) => setTimeout(r, 100));
-await evaluate("document.fonts.ready.then(() => document.fonts.size)");
-const loaded = await evaluate("[...document.fonts].filter(f => f.status === 'loaded').map(f => f.family).join(',')");
-if (!loaded.includes("Bricolage")) throw new Error(`web fonts did not load: ${loaded}`);
+  const shot = async (t, format = "jpeg") => {
+    await evaluate(`render(${t}); new Promise(r => requestAnimationFrame(() => r(1)))`);
+    const { data } = await send("Page.captureScreenshot", { format, quality: format === "jpeg" ? 95 : undefined });
+    return Buffer.from(data, "base64");
+  };
 
-const shot = async (t, format = "jpeg") => {
-  await evaluate(`render(${t}); new Promise(r => requestAnimationFrame(() => r(1)))`);
-  const { data } = await send("Page.captureScreenshot", { format, quality: format === "jpeg" ? 95 : undefined });
-  return Buffer.from(data, "base64");
-};
-
-if (args.stills) {
-  mkdirSync(args.out, { recursive: true });
-  for (const t of args.stills.split(",").map(Number)) writeFileSync(join(args.out, `t${String(t).padStart(5, "0")}.png`), await shot(t, "png"));
-} else {
-  const duration = await evaluate("window.DURATION");
-  const ffmpeg = spawn(args.ffmpeg, [
-    "-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", String(FPS), "-c:v", "mjpeg", "-i", "-",
-    "-vf", "scale=out_range=tv:out_color_matrix=bt709,format=yuv420p", "-c:v", "libx264", "-preset", "slow", "-crf", "20",
-    "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-movflags", "+faststart", resolve(args.out),
-  ], { stdio: ["pipe", "inherit", "inherit"] });
-  const frames = Math.round(duration * FPS);
-  for (let f = 0; f < frames; f++) {
-    const buf = await shot(f / FPS);
-    if (!ffmpeg.stdin.write(buf)) await new Promise((r) => ffmpeg.stdin.once("drain", r));
-    if (f % (FPS * 10) === 0) process.stdout.write(`${(f / FPS).toFixed(0)}s `);
+  if (args.stills) {
+    mkdirSync(args.out, { recursive: true });
+    for (const t of args.stills.split(",").map(Number)) writeFileSync(join(args.out, `t${String(t).padStart(5, "0")}.png`), await shot(t, "png"));
+  } else {
+    const duration = await evaluate("window.DURATION");
+    const ffmpeg = spawn(args.ffmpeg, [
+      "-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", String(FPS), "-c:v", "mjpeg", "-i", "-",
+      "-vf", "scale=out_range=tv:out_color_matrix=bt709,format=yuv420p", "-c:v", "libx264", "-preset", "slow", "-crf", "20",
+      "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-movflags", "+faststart", resolve(args.out),
+    ], { stdio: ["pipe", "inherit", "inherit"] });
+    let encoderError = null;
+    const exited = new Promise((r) => ffmpeg.on("close", (code) => {
+      if (code !== 0) encoderError = new Error(`ffmpeg exited ${code}`);
+      r(code);
+    }));
+    ffmpeg.stdin.on("error", (e) => { encoderError ??= e; });
+    const frames = Math.round(duration * FPS);
+    for (let f = 0; f < frames; f++) {
+      const buf = await shot(f / FPS);
+      if (encoderError) throw encoderError;
+      if (!ffmpeg.stdin.write(buf)) await Promise.race([new Promise((r) => ffmpeg.stdin.once("drain", r)), exited]);
+      if (f % (FPS * 10) === 0) process.stdout.write(`${(f / FPS).toFixed(0)}s `);
+    }
+    ffmpeg.stdin.end();
+    await exited;
+    if (encoderError) throw encoderError;
+    console.log(`\nwrote ${args.out}: ${frames} frames at ${FPS} fps`);
   }
-  ffmpeg.stdin.end();
-  await new Promise((r, j) => ffmpeg.on("close", (c) => (c === 0 ? r() : j(new Error(`ffmpeg exited ${c}`)))));
-  console.log(`\nwrote ${args.out}: ${frames} frames at ${FPS} fps`);
+} finally {
+  ws?.close();
+  chrome.kill();
+  await new Promise((r) => (chrome.exitCode !== null ? r() : chrome.once("exit", r)));
+  rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }
-ws.close();
-chrome.kill();
