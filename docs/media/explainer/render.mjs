@@ -14,7 +14,18 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const args = Object.fromEntries(
   process.argv.slice(2).reduce((acc, a, i, all) => (a.startsWith("--") ? [...acc, [a.slice(2), all[i + 1]]] : acc), []),
 );
+// Check the arguments before creating anything that would need cleaning up.
+for (const need of ["chrome", "out", ...(args.stills ? [] : ["ffmpeg"])]) {
+  if (!args[need]) {
+    console.error(`missing --${need}; see the usage at the top of this file`);
+    process.exit(2);
+  }
+}
 const FPS = Number(args.fps ?? 30);
+if (!(FPS > 0)) {
+  console.error("--fps must be a positive number");
+  process.exit(2);
+}
 const page = pathToFileURL(join(dirname(fileURLToPath(import.meta.url)), "index.html")).href;
 
 const profile = mkdtempSync(join(tmpdir(), "cachet-film-"));
