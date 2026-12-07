@@ -6,7 +6,7 @@
 // The page exposes render(t); each frame calls it and takes a screenshot, so the film does not
 // depend on the speed of the machine. Needs Node 22+ (global WebSocket) and a Chrome or Edge.
 import { spawn } from "node:child_process";
-import { mkdirSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, writeFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -15,21 +15,37 @@ const args = Object.fromEntries(
   process.argv.slice(2).reduce((acc, a, i, all) => (a.startsWith("--") ? [...acc, [a.slice(2), all[i + 1]]] : acc), []),
 );
 const FPS = Number(args.fps ?? 30);
-const PORT = 9333;
 const page = pathToFileURL(join(dirname(fileURLToPath(import.meta.url)), "index.html")).href;
 
 const profile = mkdtempSync(join(tmpdir(), "cachet-film-"));
 const chrome = spawn(args.chrome, [
-  "--headless=new", `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`,
+  "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
   "--hide-scrollbars", "--force-device-scale-factor=1", "--window-size=1920,1080", "about:blank",
 ], { stdio: "ignore" });
 
+// Chrome picks a free port and writes it into this run's own profile, so the renderer always
+// talks to the browser it launched, even when another render is running.
 async function json(path) {
   for (let i = 0; i < 100; i++) {
-    try { return await (await fetch(`http://127.0.0.1:${PORT}${path}`)).json(); }
-    catch { await new Promise((r) => setTimeout(r, 100)); }
+    try {
+      const port = readFileSync(join(profile, "DevToolsActivePort"), "utf8").split(/\r?\n/)[0].trim();
+      return await (await fetch(`http://127.0.0.1:${port}${path}`)).json();
+    } catch { await new Promise((r) => setTimeout(r, 100)); }
   }
   throw new Error("Chrome did not start");
+}
+
+let ffmpeg;
+// On Ctrl+C or a kill, stop both children and remove the profile before exiting.
+for (const sig of ["SIGINT", "SIGTERM"]) {
+  process.once(sig, () => {
+    ffmpeg?.kill();
+    chrome.kill();
+    chrome.once("exit", () => {
+      rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      process.exit(130);
+    });
+  });
 }
 
 let ws;
@@ -78,7 +94,7 @@ try {
     for (const t of args.stills.split(",").map(Number)) writeFileSync(join(args.out, `t${String(t).padStart(5, "0")}.png`), await shot(t, "png"));
   } else {
     const duration = await evaluate("window.DURATION");
-    const ffmpeg = spawn(args.ffmpeg, [
+    ffmpeg = spawn(args.ffmpeg, [
       "-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", String(FPS), "-c:v", "mjpeg", "-i", "-",
       "-vf", "scale=out_range=tv:out_color_matrix=bt709,format=yuv420p", "-c:v", "libx264", "-preset", "slow", "-crf", "20",
       "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-movflags", "+faststart", resolve(args.out),
@@ -102,6 +118,7 @@ try {
     console.log(`\nwrote ${args.out}: ${frames} frames at ${FPS} fps`);
   }
 } finally {
+  if (ffmpeg && ffmpeg.exitCode === null && ffmpeg.signalCode === null) ffmpeg.kill();
   ws?.close();
   chrome.kill();
   await new Promise((r) => (chrome.exitCode !== null || chrome.signalCode !== null ? r() : chrome.once("exit", r)));
