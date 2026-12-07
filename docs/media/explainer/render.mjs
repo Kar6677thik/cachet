@@ -6,9 +6,9 @@
 // The page exposes render(t); each frame calls it and takes a screenshot, so the film does not
 // depend on the speed of the machine. Needs Node 22+ (global WebSocket) and a Chrome or Edge.
 import { spawn } from "node:child_process";
-import { mkdirSync, writeFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, writeFileSync, mkdtempSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const args = Object.fromEntries(
@@ -53,13 +53,14 @@ async function json(path) {
   throw new Error("Chrome did not start");
 }
 
-let ffmpeg;
+let ffmpeg, exited, partial;
 // On Ctrl+C or a kill, stop both children and remove the profile before exiting.
 for (const sig of ["SIGINT", "SIGTERM"]) {
   process.once(sig, () => {
     ffmpeg?.kill();
     chrome.kill();
-    chromeGone.then(() => {
+    Promise.all([chromeGone, exited]).then(() => {
+      if (partial) rmSync(partial, { force: true });
       rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
       process.exit(130);
     });
@@ -112,13 +113,16 @@ try {
     for (const t of args.stills.split(",").map(Number)) writeFileSync(join(args.out, `t${String(t).padStart(5, "0")}.png`), await shot(t, "png"));
   } else {
     const duration = await evaluate("window.DURATION");
+    // Encode to a side file and rename it only on success, so a failed run keeps the old film.
+    const out = resolve(args.out);
+    partial = join(dirname(out), `.partial-${basename(out)}`);
     ffmpeg = spawn(args.ffmpeg, [
       "-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", String(FPS), "-c:v", "mjpeg", "-i", "-",
       "-vf", "scale=out_range=tv:out_color_matrix=bt709,format=yuv420p", "-c:v", "libx264", "-preset", "slow", "-crf", "20",
-      "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-movflags", "+faststart", resolve(args.out),
+      "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-movflags", "+faststart", partial,
     ], { stdio: ["pipe", "inherit", "inherit"] });
     let encoderError = null;
-    const exited = new Promise((r) => {
+    exited = new Promise((r) => {
       ffmpeg.once("error", (e) => { encoderError ??= e; r(); }); // e.g. the ffmpeg path is wrong
       ffmpeg.on("close", (code) => {
         if (code !== 0) encoderError ??= new Error(`ffmpeg exited ${code}`);
@@ -142,10 +146,14 @@ try {
     ffmpeg.stdin.end();
     await exited;
     if (encoderError) throw encoderError;
+    renameSync(partial, out);
+    partial = null;
     console.log(`\nwrote ${args.out}: ${frames} frames at ${FPS} fps`);
   }
 } finally {
   if (ffmpeg && ffmpeg.exitCode === null && ffmpeg.signalCode === null) ffmpeg.kill();
+  await exited;
+  if (partial) rmSync(partial, { force: true });
   ws?.close();
   chrome.kill();
   await chromeGone;
