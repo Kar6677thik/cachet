@@ -104,12 +104,18 @@ try {
       if (code !== 0) encoderError = new Error(`ffmpeg exited ${code}`);
       r(code);
     }));
-    ffmpeg.stdin.on("error", (e) => { encoderError ??= e; });
+    // Settles when the encoder can no longer take frames: it exited, or its stdin failed.
+    const stopped = Promise.race([
+      exited,
+      new Promise((r) => ffmpeg.stdin.on("error", (e) => { encoderError ??= e; r(); })),
+    ]);
     const frames = Math.round(duration * FPS);
     for (let f = 0; f < frames; f++) {
+      if (encoderError) throw encoderError;
       const buf = await shot(f / FPS);
       if (encoderError) throw encoderError;
-      if (!ffmpeg.stdin.write(buf)) await Promise.race([new Promise((r) => ffmpeg.stdin.once("drain", r)), exited]);
+      if (!ffmpeg.stdin.write(buf)) await Promise.race([new Promise((r) => ffmpeg.stdin.once("drain", r)), stopped]);
+      if (encoderError) throw encoderError;
       if (f % (FPS * 10) === 0) process.stdout.write(`${(f / FPS).toFixed(0)}s `);
     }
     ffmpeg.stdin.end();
