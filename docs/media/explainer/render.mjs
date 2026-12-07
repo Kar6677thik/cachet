@@ -115,7 +115,7 @@ try {
     const duration = await evaluate("window.DURATION");
     // Encode to a side file and rename it only on success, so a failed run keeps the old film.
     const out = resolve(args.out);
-    partial = join(dirname(out), `.partial-${basename(out)}`);
+    partial = join(dirname(out), `.partial-${process.pid}-${basename(out)}`);
     ffmpeg = spawn(args.ffmpeg, [
       "-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", String(FPS), "-c:v", "mjpeg", "-i", "-",
       "-vf", "scale=out_range=tv:out_color_matrix=bt709,format=yuv420p", "-c:v", "libx264", "-preset", "slow", "-crf", "20",
