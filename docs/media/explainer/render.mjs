@@ -104,6 +104,6 @@ try {
 } finally {
   ws?.close();
   chrome.kill();
-  await new Promise((r) => (chrome.exitCode !== null ? r() : chrome.once("exit", r)));
+  await new Promise((r) => (chrome.exitCode !== null || chrome.signalCode !== null ? r() : chrome.once("exit", r)));
   rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }
