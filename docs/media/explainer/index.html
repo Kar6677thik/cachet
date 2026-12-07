@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920">
+<title>Cachet overview film</title>
+<!--
+  Source of docs/media/cachet-overview.mp4. Every frame is a pure function of time: render(t)
+  sets the whole page for second t, and render.mjs captures it frame by frame in headless
+  Chrome. Open this file with ?t=<seconds> to look at one moment.
+
+  Measured numbers come from committed results:
+    chat p95 TTFT and hit rates   results/k3-chat/20261204T122315Z/summary.csv
+    router cost                   results/k3-stub/20261204T115043Z, results/microbench/20261204T115038Z
+    admission at 3x saturation    results/k2-admission/20261204T062141Z
+  Request logs, token counts and the score table are illustrations of how a decision is made,
+  not measurements.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..600&family=JetBrains+Mono:wght@400;500&display=block" rel="stylesheet">
+<style>
+  :root {
+    --bg: #18191b;
+    --surface: #222427;
+    --raised: #2c2f33;
+    --ink: #eff0f1;
+    --muted: #9c9ea3;
+    --accent: #ff4a1f;
+    --field: #eff0f1;
+    --field-ink: #18191b;
+    --field-muted: #55585e;
+    --bar: #3a3d42;
+    --bar-2: #6f7278;
+    --s-small: 24px;
+    --s-body: 34px;
+    --s-lead: 46px;
+    --s-head: 96px;
+    --s-display: 220px;
+    --m: 120px;
+    --sans: "Bricolage Grotesque", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--bg); }
+  body { font-family: var(--sans); color: var(--ink); font-size: var(--s-body); line-height: 1.45;
+         -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
+  .scene { position: absolute; inset: 0; overflow: hidden; visibility: hidden; }
+  .dark { background: var(--bg); color: var(--ink); }
+  .light { background: var(--field); color: var(--field-ink); }
+  .accent-field { background: var(--accent); color: var(--field-ink); }
+  .abs { position: absolute; }
+  h1, h2, .lead, .body { text-wrap: balance; }
+  h1, h2 { font-weight: 600; letter-spacing: -0.04em; line-height: 0.92; font-size: var(--s-head); }
+  .lead { font-size: var(--s-lead); line-height: 1.12; font-weight: 600; letter-spacing: -0.02em; }
+  .body { font-size: var(--s-body); line-height: 1.42; }
+  .small { font-size: var(--s-small); line-height: 1.4; }
+  .display { font-size: var(--s-display); font-weight: 600; letter-spacing: -0.05em; line-height: 0.85; }
+  .muted { color: var(--muted); }
+  .light .muted { color: var(--field-muted); }
+  .light [data-ui] .muted { color: var(--muted); }
+  code, .mono, .chip, .term .line { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+  code, .mono { font-family: var(--mono); font-size: var(--s-small); line-height: 1.6; }
+
+  /* Interface fragments: the product's own conventions apply inside [data-ui]. */
+  [data-ui] { background: var(--surface); color: var(--ink); border-radius: 8px; }
+  .light [data-ui] { background: var(--bg); }
+
+  .topbar { position: absolute; left: 0; top: 0; width: 100%; height: 14px; background: var(--accent); }
+  .mark { display: flex; align-items: center; gap: 18px; font-size: var(--s-lead); font-weight: 600; letter-spacing: -0.03em; }
+
+  /* hero log */
+  .log { padding: 26px 32px; }
+  .log .head { display: flex; justify-content: space-between; color: var(--muted); font-size: var(--s-small); padding-bottom: 14px; border-bottom: 1px solid #34373c; }
+  .log .row { display: grid; grid-template-columns: 380px 330px 100px 1fr; white-space: nowrap; align-items: center; height: 66px; border-bottom: 1px solid #2e3135; font-size: var(--s-small); }
+  .log .row b { font-weight: 600; color: var(--accent); }
+
+  /* replicas (scene 2) */
+  .replica { position: absolute; top: 420px; width: 533px; height: 500px; padding: 28px 30px; }
+  .replica .name { display: flex; align-items: baseline; gap: 16px; padding-bottom: 18px; border-bottom: 1px solid #34373c; }
+  .replica .name strong { font-size: var(--s-lead); font-weight: 600; letter-spacing: -0.02em; }
+  .turn { position: absolute; left: 30px; right: 30px; height: 120px; }
+  .track { position: relative; height: 26px; margin: 8px 0 6px; background: #2c2f33; border-radius: 3px; overflow: hidden; }
+  .track i { position: absolute; top: 0; bottom: 0; }
+  .track .cached { background: var(--accent); left: 0; }
+  .track .computed { background: #8b8e94; }
+
+  /* how it routes (scene 3) */
+  .stmt { position: absolute; left: var(--m); width: 700px; padding-left: 34px; }
+  .stmt .bar { position: absolute; left: 0; top: 6px; width: 8px; height: 104px; background: var(--accent); }
+  .stage { position: absolute; left: 900px; top: 112px; width: 900px; height: 840px; padding: 44px 40px; }
+  .state { position: absolute; inset: 44px 40px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 10px; }
+  .chip { font-family: var(--mono); font-size: var(--s-small); padding: 6px 12px; background: var(--raised); border-radius: 4px; white-space: pre; }
+  .chip.special { color: var(--accent); }
+  .grid { display: grid; grid-template-columns: repeat(9, 82px); gap: 10px; }
+  .tile { height: 54px; border-radius: 4px; background: #26282c; color: transparent; font-family: var(--mono); font-size: 22px; display: flex; align-items: center; justify-content: center; }
+  .tile.on { background: var(--raised); color: var(--ink); }
+  .tile.hit { background: #4a2a22; color: #ffb8a6; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 0 12px; height: 92px; border-bottom: 1px solid #34373c; font-size: var(--s-small); }
+  th { color: var(--muted); font-weight: 500; height: 64px; }
+  td.big { font-size: var(--s-body); font-weight: 600; }
+  tr.chosen td { color: var(--field-ink); }
+
+  /* stats (scene 6) */
+  .barcol { position: absolute; bottom: 80px; background: var(--bar); }
+  .barlabel { position: absolute; font-size: var(--s-body); font-weight: 600; text-align: center; white-space: nowrap; }
+
+  /* cost table (scene 7) */
+  .cost td { height: 104px; font-size: var(--s-body); }
+  .cost th { font-size: var(--s-small); }
+  .cost td:first-child { padding-left: 36px; }
+  .cost th:first-child { padding-left: 36px; }
+
+  .term { padding: 36px 40px; }
+  .term .line { font-family: var(--mono); font-size: 26px; line-height: 1.9; white-space: pre; }
+  .term .prompt { color: var(--accent); }
+  .caret { display: inline-block; width: 14px; height: 30px; background: var(--ink); vertical-align: -5px; margin-left: 2px; }
+</style>
+</head>
+<body>
+
+<!-- 1. What it is -->
+<section class="scene dark" id="s1" data-start="0" data-end="8">
+  <div class="topbar"></div>
+  <div class="abs mark in" data-at="0.2" style="left:518px; top:92px">
+    <svg width="46" height="46" viewBox="0 0 46 46" aria-hidden="true"><rect width="46" height="46" fill="#ff4a1f"/><rect x="25" y="25" width="21" height="21" fill="#18191b"/></svg>
+    Cachet
+  </div>
+  <h1 class="abs in" data-at="0.5" style="left:518px; top:300px; width:1150px">Route every prompt to its warm cache.</h1>
+  <p class="abs body in" data-at="1.1" style="left:518px; top:520px; width:1080px">Cachet is an open-source load balancer for LLM inference. It sends each OpenAI-compatible request to the replica that already holds its prompt prefix in KV cache.</p>
+  <div class="abs log in" data-ui data-at="1.9" style="left:518px; top:800px; width:1282px; height:420px">
+    <div class="head"><span>Router log, illustrative</span><span>policy: weighted_scorer 3:3:2</span></div>
+    <div class="row in" data-at="2.6"><span>POST /v1/chat/completions</span><span>conversation 7, turn 3</span><b>g1</b><span>1,184 of 1,296 tokens cached</span></div>
+    <div class="row in" data-at="3.4"><span>POST /v1/chat/completions</span><span>conversation 12, turn 1</span><b>g0b</b><span>first turn, nothing to reuse</span></div>
+    <div class="row in" data-at="4.2"><span>POST /v1/chat/completions</span><span>conversation 7, turn 4</span><b>g1</b><span>1,309 of 1,421 tokens cached</span></div>
+  </div>
+</section>
+
+<!-- 2. The problem -->
+<section class="scene light" id="s2" data-start="8" data-end="21">
+  <h2 class="abs in" data-at="8.6" style="left:120px; top:112px">Round-robin forgets.</h2>
+  <p class="abs body in" data-at="9.0" style="left:120px; top:240px; width:1080px">Turn three of a conversation resends turns one and two. On a replica that has not seen them, that history is computed again.</p>
+  <div class="abs" style="left:1300px; top:122px; width:500px">
+    <div class="phase" id="phaseA"><div class="lead">Round-robin</div><div class="body muted">three replicas, three cold prefills</div></div>
+    <div class="phase abs" id="phaseB" style="top:0"><div class="lead">Cachet</div><div class="body muted">one replica, one warm prefix</div></div>
+  </div>
+  <div class="replica" data-ui style="left:120px" id="r-g1"><div class="name"><strong>g1</strong><span class="small muted">GPU 1 to itself, 16 sequences</span></div></div>
+  <div class="replica" data-ui style="left:693px" id="r-g0a"><div class="name"><strong>g0a</strong><span class="small muted">GPU 0, shared, 8 sequences</span></div><p class="small muted idle" style="margin-top:28px">Free for other conversations</p></div>
+  <div class="replica" data-ui style="left:1267px" id="r-g0b"><div class="name"><strong>g0b</strong><span class="small muted">GPU 0, shared, 8 sequences</span></div><p class="small muted idle" style="margin-top:28px">Free for other conversations</p></div>
+  <p class="abs small muted in" data-at="9.6" style="right:120px; top:978px">Illustrative token counts</p>
+  <p class="abs body" style="left:120px; top:968px"><span id="totalA">Prompt tokens computed for three turns: <strong>2,737</strong></span><span id="totalB" class="abs" style="left:0; top:0; white-space:nowrap">Prompt tokens computed for three turns: <strong>1,407</strong></span></p>
+</section>
+
+<!-- 3. How it routes -->
+<section class="scene dark" id="s3" data-start="21" data-end="42">
+  <h2 class="abs in" data-at="21.4" style="left:120px; top:112px">How it routes.</h2>
+  <div class="stmt" id="st1" style="top:280px"><div class="bar"></div><p class="lead">Render and tokenize.</p><p class="body">With the model's own chat template and tokenizer, so counts match the replica.</p></div>
+  <div class="stmt" id="st2" style="top:505px"><div class="bar"></div><p class="lead">Cut into 16-token blocks.</p><p class="body">Each hash covers every block before it, so one hash names a whole prefix.</p></div>
+  <div class="stmt" id="st3" style="top:730px"><div class="bar"></div><p class="lead">Score every replica.</p><p class="body">Cached prefix, queue per unit of capacity and free KV cache, weighted 3:3:2.</p></div>
+  <div class="stage in" data-ui data-at="21.6">
+    <p class="abs small muted" style="right:40px; top:44px; z-index:2">Illustration</p>
+    <div class="state" id="state1">
+      <p class="small muted" style="margin-bottom:12px">POST /v1/chat/completions</p>
+      <pre class="mono" style="white-space:pre; color:var(--ink)">{"messages": [
+  {"role": "system",
+   "content": "You are a support agent for an
+               online store. Answer briefly. …"},
+  {"role": "user",
+   "content": "My order hasn't arrived yet."}]}</pre>
+      <p class="small muted" style="margin:30px 0 14px">Rendered with the chat template, then tokenized</p>
+      <div class="chips" id="chips"></div>
+      <p class="body" style="position:absolute; bottom:0"><strong id="tokcount">0</strong> <span class="muted">prompt tokens</span></p>
+    </div>
+    <div class="state" id="state2">
+      <p class="mono" style="margin-bottom:8px">block<sub>k</sub> = hash(block<sub>k−1</sub>, tokens of block k)</p>
+      <p class="small muted" style="margin-bottom:26px">81 blocks of 16 tokens. Highlighted: already in g1's index.</p>
+      <div class="grid" id="grid"></div>
+      <p class="body" style="position:absolute; bottom:0"><strong id="blockcount">0</strong> <span class="muted">of 81 blocks hashed</span></p>
+    </div>
+    <div class="state" id="state3">
+      <p class="mono" style="margin-bottom:24px">score = (3·prefix + 3·queue + 2·kv) / 8</p>
+      <table>
+        <thead><tr><th>Replica</th><th>Prefix in index</th><th>Queue</th><th>Free KV</th><th>Score</th></tr></thead>
+        <tbody>
+          <tr id="row-g1"><td class="big">g1</td><td>74 of 81 blocks</td><td>3 on 16 slots</td><td>39%</td><td class="big">0.76</td></tr>
+          <tr id="row-g0a"><td class="big">g0a</td><td>0 of 81</td><td>1 on 8</td><td>78%</td><td class="big">0.53</td></tr>
+          <tr id="row-g0b"><td class="big">g0b</td><td>12 of 81</td><td>5 on 8</td><td>30%</td><td class="big">0.36</td></tr>
+        </tbody>
+      </table>
+      <p class="mono in" data-at="38.8" style="margin-top:36px; font-size:28px">x-cachet-replica: <span style="color:var(--accent)">g1</span></p>
+      <div class="in" data-at="39.4" style="margin-top:40px">
+        <p class="small">Tokens to prefill on g1</p>
+        <div class="track" style="height:30px; background:#2c2f33"><i class="computed" style="left:0; width:57px"></i></div>
+        <p class="small" style="margin-top:22px">Tokens to prefill on g0a, with nothing cached</p>
+        <div class="track" style="height:30px; background:#2c2f33"><i class="computed" style="left:0; width:820px"></i></div>
+        <p class="small muted" style="margin-top:14px">112 against 1,296: the cached 1,184 are reused, not recomputed.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 4. Overload -->
+<section class="scene light" id="s4" data-start="42" data-end="52">
+  <h2 class="abs in" data-at="42.6" style="left:120px; top:112px; width:900px">When the pool is full, it says so.</h2>
+  <p class="abs body in" data-at="43.1" style="left:120px; top:330px; width:860px">A bounded priority queue sheds batch traffic first and answers 429 with Retry-After, instead of letting requests wait out a timeout.</p>
+  <div class="abs term in" data-ui data-at="43.6" style="left:1080px; top:112px; width:720px; height:470px">
+    <div class="line" style="font-size:24px">HTTP/1.1 <span class="prompt">429 Too Many Requests</span></div>
+    <div class="line" style="font-size:24px">retry-after: 2</div>
+    <div class="line" style="font-size:24px">content-type: application/json</div>
+    <div class="line" style="font-size:24px"> </div>
+    <div class="line" style="font-size:24px">{"error": {</div>
+    <div class="line" style="font-size:24px">  "message": "shedding batch traffic",</div>
+    <div class="line" style="font-size:24px">  "type": "rate_limit_exceeded",</div>
+    <div class="line" style="font-size:24px">  "code": 429}}</div>
+  </div>
+  <div class="abs in" data-at="45.0" style="left:120px; top:640px">
+    <div class="display">60.9% → 0%</div>
+    <p class="body" style="margin-top:28px; width:1050px">of requests failed at 3× saturation, without admission control and then with it.</p>
+  </div>
+  <div class="abs in" data-at="46.2" style="left:1400px; top:640px">
+    <div class="display">2.5×</div>
+    <p class="body" style="margin-top:28px; width:400px">as many requests served.</p>
+  </div>
+  <p class="abs small muted in" data-at="46.6" style="left:120px; top:1000px">Kaggle session 2, 3 runs per variant, medians.</p>
+</section>
+
+<!-- 5. Testbed -->
+<section class="scene dark" id="s5" data-start="52" data-end="58">
+  <h2 class="abs in" data-at="52.5" style="left:120px; top:112px">Measured, not simulated.</h2>
+  <div class="abs in" data-at="52.9" style="left:120px; right:120px; top:300px; display:flex; justify-content:space-between; align-items:baseline">
+    <span class="lead muted" style="font-weight:500">Measured on</span>
+    <span class="lead">vLLM 0.33</span><span class="lead">Qwen2.5-1.5B</span><span class="lead">2× Tesla T4</span><span class="lead">ShareGPT chat</span>
+  </div>
+  <div class="abs in" data-ui data-at="53.3" style="left:120px; top:450px; width:1680px; height:300px; padding:32px 36px; display:grid; grid-template-columns: 1fr 1fr; gap:36px">
+    <div><p class="small muted">Tesla T4, GPU 1</p>
+      <div style="margin-top:16px; height:170px; background:var(--raised); border-radius:6px; padding:24px 28px">
+        <p class="lead">g1</p><p class="small muted" style="margin-top:10px">16 sequences, 16,384-token KV cache</p></div></div>
+    <div><p class="small muted">Tesla T4, GPU 0, shared</p>
+      <div style="margin-top:16px; display:grid; grid-template-columns:1fr 1fr; gap:16px">
+        <div style="height:170px; background:var(--raised); border-radius:6px; padding:24px 28px"><p class="lead">g0a</p><p class="small muted" style="margin-top:10px">8 sequences, 16,384 tokens</p></div>
+        <div style="height:170px; background:var(--raised); border-radius:6px; padding:24px 28px"><p class="lead">g0b</p><p class="small muted" style="margin-top:10px">8 sequences, 16,384 tokens</p></div></div></div>
+  </div>
+  <p class="abs body in" data-at="53.8" style="left:120px; top:810px; width:1680px">Open-loop Poisson arrivals, three repetitions, predictions committed before each run. Every number links to its raw data.</p>
+</section>
+
+<!-- 6. Results -->
+<section class="scene dark" id="s6" data-start="58" data-end="72">
+  <div class="abs" style="left:120px; top:96px">
+    <div class="display" id="fig">−80%</div>
+  </div>
+  <p class="abs lead" id="claim" style="left:120px; top:322px; width:1300px"></p>
+  <p class="abs small muted" id="legend" style="left:120px; top:462px; width:1680px"></p>
+  <div id="bars"></div>
+</section>
+
+<!-- 7. Costs -->
+<section class="scene light" id="s7" data-start="72" data-end="82">
+  <h2 class="abs in" data-at="72.6" style="left:120px; top:112px">What the router costs.</h2>
+  <p class="abs body in" data-at="73.0" style="left:120px; top:240px; width:1600px">Against a zero-delay stub replica. Two targets met, two missed: tokenizing in one Python process is the bottleneck. It still keeps up with about 25 times what this GPU pool can serve.</p>
+  <div class="abs in" data-ui data-at="73.6" style="left:120px; top:470px; width:1680px; padding:18px 24px">
+    <table class="cost">
+      <thead><tr><th>Measure</th><th>Result</th><th>Target</th><th>Verdict</th></tr></thead>
+      <tbody>
+        <tr class="in" data-at="74.4"><td>Routing decision, p99</td><td class="big">49 µs</td><td>≤ 200 µs</td><td>met</td></tr>
+        <tr class="in" data-at="75.2"><td>Router memory, peak</td><td class="big">164 MiB</td><td>≤ 256 MiB</td><td>met</td></tr>
+        <tr class="in" data-at="76.0"><td>Added latency, p50, short prompts</td><td class="big">+1.95 ms</td><td>≤ 1 ms</td><td style="color:var(--accent); font-weight:600">missed</td></tr>
+        <tr class="in" data-at="76.8"><td>Throughput at 250 req/s offered</td><td class="big">158.7 req/s</td><td>≥ 200 req/s</td><td style="color:var(--accent); font-weight:600">missed</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- 8. Try it -->
+<section class="scene accent-field" id="s8" data-start="82" data-end="94">
+  <div class="abs in" data-at="82.6" style="left:120px; bottom:120px; width:720px">
+    <h2 style="font-size:var(--s-head)">Try it in<br>two minutes.</h2>
+    <p class="body" style="margin-top:36px">make demo starts three stub replicas and the router, then runs round-robin and Cachet side by side. No GPU needed.</p>
+  </div>
+  <div class="abs term in" data-ui data-at="83.0" style="left:940px; top:604px; width:860px; height:232px">
+    <div class="line"><span class="prompt">$ </span><span id="ty1"></span></div>
+    <div class="line"><span class="prompt">$ </span><span id="ty2"></span></div>
+    <div class="line"><span class="prompt">$ </span><span id="ty3"></span><span class="caret" id="caret"></span></div>
+  </div>
+  <p class="abs lead in" data-at="88.5" style="left:940px; top:880px">github.com/Kar6677thik/cachet</p>
+</section>
+
+<script>
+const DURATION = 94;
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const ease = (p) => 1 - Math.pow(1 - clamp(p), 3);
+const fade = (t, at, len = 0.7) => ease((t - at) / len);
+const FADE = 0.8;  // half of the 1.6 s crossfade between scenes
+
+const scenes = [...document.querySelectorAll(".scene")].map((el, i) => ({
+  el, i, start: +el.dataset.start, end: +el.dataset.end,
+}));
+
+/* scene 2: three turns of one conversation */
+const TURNS = [412, 918, 1407];  // prompt tokens of turns 1-3 (illustrative)
+const MAXTOK = 1407, TRACK = 473;
+function makeTurn(parent, k, cached, computed, caption, idx) {
+  const d = document.createElement("div");
+  d.className = "turn";
+  d.style.top = `${128 + idx * 128}px`;
+  d.innerHTML = `<div class="small">Conversation 7, turn ${k}</div>
+    <div class="track"><i class="cached" style="width:${cached / MAXTOK * TRACK}px"></i>
+    <i class="computed" style="left:${cached / MAXTOK * TRACK}px; width:${computed / MAXTOK * TRACK}px"></i></div>
+    <div class="small muted">${caption}</div>`;
+  parent.appendChild(d);
+  return d;
+}
+const fmt = (n) => n.toLocaleString("en-US");
+const rr = ["r-g1", "r-g0a", "r-g0b"].map((id, k) =>
+  makeTurn(document.getElementById(id), k + 1, 0, TURNS[k], `${fmt(TURNS[k])} tokens computed`, 0));
+const warm = TURNS.map((n, k) => {
+  const cached = k ? TURNS[k - 1] : 0;
+  const cap = k ? `${fmt(cached)} cached, ${fmt(n - cached)} computed` : `${fmt(n)} tokens computed`;
+  return makeTurn(document.getElementById("r-g1"), k + 1, cached, n - cached, cap, k);
+});
+
+/* scene 3: tokens and blocks */
+const TOKENS = ["<|im_start|>", "system", "⏎", "You", " are", " a", " support", " agent", " for", " an",
+  " online", " store", ".", " Answer", " briefly", ".", " …", "<|im_end|>", "⏎", "<|im_start|>", "user", "⏎",
+  "My", " order", " hasn", "'t", " arrived", " yet", ".", "<|im_end|>", "⏎", "<|im_start|>", "assistant", "⏎"];
+const chips = document.getElementById("chips");
+const chipEls = TOKENS.map((tok) => {
+  const c = document.createElement("span");
+  c.className = "chip" + (tok.startsWith("<|") ? " special" : "");
+  c.textContent = tok;
+  chips.appendChild(c);
+  return c;
+});
+let seed = 0x5eed;
+const rand = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+const grid = document.getElementById("grid");
+const tiles = Array.from({ length: 81 }, () => {
+  const t = document.createElement("div");
+  t.className = "tile";
+  t.textContent = Math.floor(rand() * 0xffff).toString(16).padStart(4, "0");
+  grid.appendChild(t);
+  return t;
+});
+
+/* scene 6: p95 TTFT (ms) and hit rate, median of 3 runs, results/k3-chat/20261204T122315Z */
+const POLICIES = ["round-robin", "least-requests", "consistent hash", "Cachet"];
+const LOADS = ["0.5×", "0.8×", "1.1×"];
+const P95 = [[684, 569, 579, 415], [1312, 787, 695, 575], [3206, 893, 817, 631]];
+const HIT = [[24.9, 26.7, 40.4, 51.8], [24.5, 29.3, 37.6, 50.1], [22.2, 26.6, 34.8, 50.2]];
+const barsEl = document.getElementById("bars");
+const COLS = 14, GAP = 8, COLW = (1920 - (COLS - 1) * GAP) / COLS, CHART_H = 520;
+const barEls = [];
+LOADS.forEach((load, g) => {
+  POLICIES.forEach((p, k) => {
+    const col = g * 5 + k;
+    const b = document.createElement("div");
+    b.className = "barcol";
+    b.style.left = `${col * (COLW + GAP)}px`;
+    b.style.width = `${COLW}px`;
+    if (k === 3) b.style.background = g === 2 ? "var(--accent)" : "var(--bar-2)";
+    barsEl.appendChild(b);
+    const label = document.createElement("div");
+    label.className = "barlabel";
+    label.style.left = `${col * (COLW + GAP) + (col === 13 ? -24 : 0)}px`;
+    label.style.width = `${COLW}px`;
+    barsEl.appendChild(label);
+    barEls.push({ b, label, g, k });
+  });
+  const gl = document.createElement("div");
+  gl.className = "abs small muted grouplabel";
+  gl.style.left = `${g * 5 * (COLW + GAP)}px`;
+  gl.style.width = `${4 * COLW + 3 * GAP}px`;
+  gl.style.top = "1018px";
+  gl.style.textAlign = "center";
+  gl.textContent = `${load} round-robin saturation`;
+  barsEl.appendChild(gl);
+});
+
+const claims = {
+  p95: ["−80%", "p95 time to first token against round-robin, on real multi-turn chat at 1.1× saturation.",
+        "Each group, left to right: round-robin, least-requests, consistent hashing, Cachet. p95 TTFT, median of 3 runs."],
+  hit: ["2×", "the share of prompt tokens served from cache, compared with round-robin, at every load.",
+        "Same runs: prefix-cache hit rate reported by vLLM, median of 3 runs."],
+};
+
+function type(el, text, t, at, cps = 22) {
+  el.textContent = text.slice(0, Math.max(0, Math.floor((t - at) * cps)));
+}
+
+function render(t) {
+  for (const s of scenes) {
+    const first = s.i === 0, last = s.i === scenes.length - 1;
+    const visible = (first || t >= s.start - FADE) && (last || t < s.end + FADE);
+    s.el.style.visibility = visible ? "visible" : "hidden";
+    s.el.style.zIndex = s.i;
+    s.el.style.opacity = first ? fade(t, -0.6, 0.8) : ease((t - (s.start - FADE)) / (2 * FADE));
+  }
+  for (const el of document.querySelectorAll(".in")) {
+    const p = fade(t, +el.dataset.at);
+    el.style.opacity = p;
+    el.style.transform = `translateY(${(1 - p) * 28}px)`;
+  }
+
+  // scene 2
+  const toB = fade(t, 14.6, 0.6);
+  document.getElementById("phaseA").style.opacity = 1 - toB;
+  document.getElementById("phaseB").style.opacity = toB;
+  document.getElementById("totalA").style.opacity = fade(t, 13.4) * (1 - toB);
+  document.getElementById("totalB").style.opacity = fade(t, 19.6);
+  for (const el of document.querySelectorAll(".idle")) el.style.opacity = fade(t, 15.8);
+  rr.forEach((d, k) => { const p = fade(t, 9.6 + k * 1.3); d.style.opacity = p * (1 - toB); d.style.transform = `translateY(${(1 - p) * 20}px)`; });
+  warm.forEach((d, k) => { const p = fade(t, 15.4 + k * 1.4); d.style.opacity = p; d.style.transform = `translateY(${(1 - p) * 20}px)`; });
+
+  // scene 3: statements and the stage's three states
+  const step = t < 28 ? 0 : t < 35 ? 1 : 2;
+  ["st1", "st2", "st3"].forEach((id, k) => {
+    const el = document.getElementById(id);
+    const entered = fade(t, 21.8 + k * 0.25);
+    el.style.opacity = entered;
+    el.style.color = k === step ? "var(--ink)" : "var(--muted)";
+    el.querySelector(".bar").style.opacity = k === step ? 1 : 0;
+  });
+  const sw = (a) => fade(t, a, 0.5);
+  document.getElementById("state1").style.opacity = 1 - sw(27.8);
+  document.getElementById("state2").style.opacity = sw(27.8) * (1 - sw(34.8));
+  document.getElementById("state3").style.opacity = sw(34.8);
+  const shown = clamp(Math.floor((t - 23) * 9), 0, TOKENS.length);
+  chipEls.forEach((c, k) => { c.style.opacity = k < shown ? 1 : 0; });
+  document.getElementById("tokcount").textContent = fmt(Math.round(1296 * clamp((t - 23) / 3.8)));
+  const hashed = clamp(Math.floor((t - 28.8) * 22), 0, 81);
+  tiles.forEach((el, k) => {
+    el.className = "tile" + (k < hashed ? (k < 74 && t > 32.6 ? " hit" : " on") : "");
+  });
+  document.getElementById("blockcount").textContent = hashed;
+  ["row-g1", "row-g0a", "row-g0b"].forEach((id, k) => {
+    const row = document.getElementById(id);
+    const p = fade(t, 35.6 + k * 0.4);
+    row.style.opacity = p;
+    const chosen = k === 0 && t > 38.4;
+    row.className = chosen ? "chosen" : "";
+    row.style.background = chosen ? "var(--accent)" : "transparent";
+  });
+
+  // scene 6: bars grow, then turn into hit rates
+  const toHit = fade(t, 65.4, 1.0);
+  const which = t < 65.4 ? "p95" : "hit";
+  const figEl = document.getElementById("fig");
+  const textP = t < 65.4 ? fade(t, 58.6) * (1 - fade(t, 64.9, 0.5)) : fade(t, 65.8);
+  figEl.textContent = claims[which][0];
+  document.getElementById("claim").textContent = claims[which][1];
+  document.getElementById("legend").textContent = claims[which][2];
+  for (const id of ["fig", "claim", "legend"]) document.getElementById(id).style.opacity = textP;
+  for (const el of document.querySelectorAll(".grouplabel")) el.style.opacity = fade(t, 59.2);
+  barEls.forEach(({ b, label, g, k }, n) => {
+    const grow = ease((t - (59.2 + n * 0.12)) / 1.1);
+    const hp = P95[g][k] / 3206 * CHART_H;
+    const hh = HIT[g][k] / 64 * CHART_H;
+    const h = (hp + (hh - hp) * toHit) * grow;
+    b.style.height = `${h}px`;
+    const showP = (g === 2 && k !== 2) ;
+    const showH = k === 3 || k === 0;
+    const txt = t < 65.4 ? (showP ? `${fmt(P95[g][k])} ms` : "") : (showH ? `${Math.round(HIT[g][k])}%` : "");
+    label.textContent = txt;
+    label.style.top = `${1080 - 80 - h - 52}px`;
+    label.style.opacity = t < 65.4 ? fade(t, 60.6) * (1 - fade(t, 64.9, 0.5)) : fade(t, 66.6);
+  });
+
+  // scene 8: typing
+  type(document.getElementById("ty1"), "git clone https://github.com/Kar6677thik/cachet", t, 83.8);
+  type(document.getElementById("ty2"), "cd cachet && make setup", t, 86.4);
+  type(document.getElementById("ty3"), "make demo", t, 88.0);
+  document.getElementById("caret").style.opacity = t > 83 && Math.floor(t * 2) % 2 === 0 ? 1 : 0;
+}
+
+window.DURATION = DURATION;
+window.render = render;
+const q = new URLSearchParams(location.search).get("t");
+render(q === null ? 0 : +q);
+</script>
+</body>
+</html>

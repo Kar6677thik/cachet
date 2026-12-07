@@ -1,49 +1,52 @@
 # Cachet
 
-A KV-cache-aware load balancer for LLM inference replicas. Cachet routes each OpenAI-compatible
-request to the replica most likely to already hold its prompt prefix in cache, while keeping
-queues balanced across replicas of unequal speed and shedding load it can't serve in time.
+**A load balancer for LLM inference that sends each request to the replica already holding its
+prompt in KV cache.**
 
-> **Status:** the router, load generator, policies, admission control, failure injection, auto-tuner
-> and deployment manifests are implemented and tested (M0–M6). Three measurement sessions
-> (3 vLLM replicas on Kaggle's 2× T4) are in [Results](#results):
-> - **Session 1:** policies on agentic traces. The simulator was calibrated on it; the auto-tuner
->   run on it gave a null result.
-> - **Session 2:** the simulator's predictions and admission control under real overload.
-> - **Session 3:** the router's own cost, and policies on real multi-turn chat (ShareGPT).
->
-> The Kubernetes manifests are smoke-tested on kind in CI. See the
-> [requirements scorecard](#requirements-scorecard) and the [roadmap](docs/roadmap.md).
+[![ci](https://github.com/Kar6677thik/cachet/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Kar6677thik/cachet/actions/workflows/ci.yml)
+[![MIT licence](https://img.shields.io/badge/licence-MIT-informational)](LICENSE)
+[![Python 3.12](https://img.shields.io/badge/python-3.12-informational)](pyproject.toml)
 
-## What is implemented
+Cachet sits in front of a pool of OpenAI-compatible replicas (vLLM or llama.cpp). It renders and
+tokenizes each prompt the way the model does, tracks which replica holds which prefix, and
+scores replicas on cached prefix, queue length and free KV cache. When the pool is full, it
+answers 429 with Retry-After instead of letting requests time out.
 
-- **OpenAI-compatible streaming proxy** (`/v1/chat/completions`, `/v1/completions`, SSE and JSON),
-  with bounded timeouts and at most one retry, only before the first byte.
-- **Prefix index:** prompts are rendered with the model's own chat template, tokenized with its
-  own tokenizer (token counts verified identical to llama-server's), cut into 16-token blocks,
-  hash-chained, and tracked per replica in an LRU sized to that replica's cache.
-- **Routing policies** behind one strategy interface: `round_robin`, `random`, `least_requests`,
-  `consistent_hash` with bounded loads, and `weighted_scorer` (prefix, queue and KV scorers;
-  load compared per unit of replica capacity).
-- **Admission control:** a bounded priority queue with 429 + Retry-After; batch traffic shed first.
-- **Resilience:** active health checks, passive outlier ejection with backoff, a defined degraded
-  mode for stale or missing metrics; fault injection (kill, slow, stale metrics) for experiments.
-- **Load generator** (`loadgen`): open-loop Poisson arrivals, agentic, no-sharing and multi-turn
-  chat workloads, one Parquet row per request, run manifests with git commit and hardware.
-- **Auto-tuner:** a trace-driven pool simulator that reuses the router's own policies, searched
-  with Optuna, validated on held-out traces.
-- **Deployment:** kustomize manifests (probes, limits, PDB, default-deny NetworkPolicy,
-  EndpointSlice discovery), Grafana dashboard, Prometheus metrics, OpenTelemetry traces.
+[![Cachet overview: what it does, how it routes, what was measured](docs/media/cachet-overview.gif)](docs/media/cachet-overview.mp4)
+
+**[Watch the full overview, 1 min 34 s (MP4)](docs/media/cachet-overview.mp4).** The film is rendered
+from [an HTML scene file](docs/media/explainer/index.html) by
+[a script](docs/media/explainer/render.mjs); its measured numbers come from the committed
+results linked below.
+
+## Results at a glance
+
+Measured on three vLLM replicas of Qwen2.5-1.5B on Kaggle's 2× Tesla T4 (one GPU to itself, two
+replicas sharing the other). Open-loop Poisson load, 3 repetitions, medians.
+
+| what | result | evidence |
+|---|---|---|
+| Real multi-turn chat (ShareGPT), p95 time to first token | **−56%** at 0.8× and **−80%** at 1.1× round-robin saturation | [session 3](docs/results/kaggle-session-3.md), [raw data](results/k3-chat/20261204T122315Z) |
+| Prompt tokens served from cache, chat | **≈ 50%** against 22–25% for round-robin, at every load | same runs |
+| Agentic workload (24 shared system prompts), p95 TTFT | **−52% to −88%** against round-robin | [session 1](docs/results/kaggle-session-1.md), [raw data](results/k-policies/20261202T194302Z) |
+| Overload at 3× saturation, admission control off → on | failed requests **60.9% → 0%**, **2.5×** as many served | [session 2](docs/results/kaggle-session-2.md), [raw data](results/k2-admission/20261204T062141Z) |
+| Routing decision time, p99 | **49 µs** (target ≤ 200 µs) | [microbenchmark](results/microbench/20261204T115038Z) |
+| Router overhead and throughput | **missed:** +1.95 ms p50 (target ≤ 1 ms); 158.7 of 250 req/s served | [stub runs](results/k3-stub/20261204T115043Z) |
+
+Every number traces to raw Parquet files, the commit, the seed and a hardware manifest under
+[`results/`](results). Predictions were committed before sessions 2 and 3, and the ones that
+turned out wrong are reported as wrong.
 
 ## Problem
 
 LLM servers cache the attention key/value state of prompt prefixes. Requests that share a
-prefix (a system prompt, earlier turns of a conversation, an agent scaffold) are much cheaper
-on the replica that already holds it. Round-robin and least-connections balancers ignore this and
-recompute prefixes, inflating time-to-first-token (TTFT). Pure cache affinity instead creates
-hotspots and blows up tail latency.
+prefix (a system prompt, the earlier turns of a conversation, an agent scaffold) are much
+cheaper on the replica that already holds it. Round-robin and least-connections balancers
+ignore this and recompute prefixes, which inflates time to first token (TTFT). Pure cache
+affinity has the opposite problem: it piles traffic onto a few replicas and blows up tail
+latency.
 
-Cachet reproduces, at small scale, the approach described by Google for GKE Inference Gateway in
+Cachet reproduces, at small scale, the approach Google describes for GKE Inference Gateway in
 front of Vertex AI: score replicas on prefix-cache affinity, queue depth and KV-cache usage, and
 add admission control
 ([Google Cloud blog, Feb 2026](https://cloud.google.com/blog/products/containers-kubernetes/how-gke-inference-gateway-improved-latency-for-vertex-ai)).
@@ -71,108 +74,138 @@ flowchart LR
     PX --> R3[vLLM g0b<br/>T4 GPU 0, 8 seqs]
 ```
 
-The measured pool is three unequal vLLM replicas on Kaggle's 2× T4
-([ADR-0005](docs/adr/0005-kaggle-gpu-testbed.md)). The router speaks the OpenAI API, so
-llama-server replicas work the same way.
+How one request is routed:
 
-Clean architecture (domain → application → adapters → entry points); details in
-[docs/design.md](docs/design.md).
+1. **Render and tokenize** with the model's own chat template and tokenizer, so token counts
+   match the replica's (checked against the replicas' reported counts in every session).
+2. **Cut into 16-token blocks** and hash-chain them: each block's hash covers everything before
+   it, so one hash names a whole prefix. Each replica has an LRU of block hashes sized to its
+   KV cache.
+3. **Score every replica:** the share of the prompt's blocks it holds, its queue per unit of
+   capacity, and its free KV cache, weighted 3:3:2. The best score wins; the response
+   carries `x-cachet-replica`.
+
+What is in the box:
+
+- **Streaming proxy** for `/v1/chat/completions` and `/v1/completions` (SSE and JSON), with one
+  end-to-end deadline and at most one retry, only before the first byte.
+- **Five policies** behind one strategy interface: `round_robin`, `random`, `least_requests`,
+  `consistent_hash` with bounded loads, and `weighted_scorer`.
+- **Admission control:** a bounded priority queue that sheds batch traffic first and returns 429
+  with Retry-After from the measured drain rate.
+- **Resilience:** active health checks, passive outlier ejection with backoff, a defined mode for
+  stale or missing metrics, and fault injection (kill, slow, stale metrics) for experiments.
+- **Load generator** (`loadgen`): open-loop Poisson arrivals; agentic, no-sharing and multi-turn
+  chat workloads; one Parquet row per request; run manifests.
+- **Simulator and auto-tuner:** a trace-driven pool simulator that reuses the router's own
+  policies, searched with Optuna and checked on held-out traces.
+- **Deployment:** kustomize manifests (probes, limits, PodDisruptionBudget, default-deny
+  NetworkPolicy, EndpointSlice discovery), smoke-tested on kind in CI; Prometheus metrics,
+  OpenTelemetry traces and a Grafana dashboard.
+
+The code follows clean architecture (domain → application → adapters → entry points). Details
+are in [docs/design.md](docs/design.md).
 
 ## Quick start
 
 Development runs in WSL2 or Linux with [uv](https://docs.astral.sh/uv/) 0.13.7 and GNU make.
 
 ```bash
-make setup   # sync the locked env, install pre-commit and commit-msg hooks
-make check   # lint, strict types, tests with the coverage gate
-make help    # every target
+git clone https://github.com/Kar6677thik/cachet && cd cachet
+make setup   # sync the locked environment, install the git hooks
+make demo    # three stub replicas and the router: round-robin, then the weighted scorer
 ```
 
-Run a router against a fake replica:
+The demo needs no model or GPU. Its stub replicas cache prompts per slot and take longer to
+prefill uncached tokens, so the effect of routing is visible; their latencies are synthetic.
+
+| command | what it does |
+|---|---|
+| `make check` | lint, strict type checks, tests with the coverage gate |
+| `make k8s-smoke` | deploys the manifests to a throwaway kind cluster with stub replicas, then tests discovery, streaming and failover (CI runs it on every pull request) |
+| `make kaggle KAGGLE_USER=<user> EXPS="k-pilot k-policies"` | reruns session 1's headline experiments on Kaggle's free GPUs (needs a Kaggle API token in `~/.kaggle`) |
+| `make help` | every target |
+
+Run the router against your own replicas:
 
 ```bash
-uv run cachet stub-backend --port 9001 &
-printf 'replicas:
-  - {id: r0, url: "http://127.0.0.1:9001", slots: 4}
-' > /tmp/cachet.yaml
-uv run cachet serve --config /tmp/cachet.yaml
+cat > cachet.yaml <<'EOF'
+replicas:
+  - {id: a, url: "http://10.0.0.11:8000", slots: 16, cache_tokens: 16384}
+  - {id: b, url: "http://10.0.0.12:8000", slots: 8, cache_tokens: 16384}
+routing:
+  policy: weighted_scorer
+  weights: {prefix: 3, queue: 3, kv: 2}
+  tokenizer: {kind: hf, path: models/qwen2.5-1.5b-instruct}   # the replicas' model directory
+admission: {enabled: true}   # off by default; on, overload gets 429 + Retry-After
+EOF
+uv run cachet serve --config cachet.yaml --port 8080
 ```
 
-See prefix-aware routing work without a model or GPU (synthetic latencies, about a minute):
-
-```bash
-make demo        # five agents on three stub replicas: round-robin vs the weighted scorer
-```
-
-Deploy the Kubernetes manifests to a throwaway kind cluster, with stub replicas, and test
-discovery, streaming and failover (CI runs the same script on every pull request):
-
-```bash
-make k8s-smoke
-```
-
-Reproduce the measurements on Kaggle's free GPUs. This needs a Kaggle API token in
-`~/.kaggle`:
-
-```bash
-make kaggle KAGGLE_USER=<user> EXPS="k-pilot k-policies"   # session 1's headline table
-```
-
-Experiments are YAML matrices in `experiments/`, run with `loadgen bench <file>`. Tables and
-plots come from `analysis/` scripts reading the raw Parquet.
+Experiments are YAML matrices in [`experiments/`](experiments), run with `loadgen bench <file>`.
+Tables and plots come from the [`analysis/`](analysis) scripts, which read the raw Parquet.
 
 ## Results
 
-**Session 1** (2026-12-02). Setup:
-- Three vLLM 0.33.0 replicas of Qwen2.5-1.5B-Instruct (fp16) on a Kaggle VM with 2× Tesla T4 and
-  4 vCPUs. `g1` has one GPU to itself (16 sequences); `g0a` and `g0b` share the other (8 each).
-  Every replica's KV cache is capped at 16,384 tokens.
-- Router and load generator run on the same VM.
-- Commit `79dfd6d`. Prefix caches are emptied before every run.
-- Agentic workload: 24 shared ~1,800-token prompts, open-loop Poisson arrivals, 120 s runs after
-  a 30 s warm-up, 3 repetitions.
+Three sessions on Kaggle, each on the same pool: vLLM 0.33.0 serving Qwen2.5-1.5B-Instruct
+(fp16), `g1` alone on one T4 (16 sequences), `g0a` and `g0b` sharing the other (8 each), every
+KV cache capped at 16,384 tokens. Router and load generator run on the same 4-vCPU VM. Prefix
+caches are emptied before every run. Load levels are fractions of round-robin saturation,
+measured by a pilot with a rule fixed in advance ([`analysis/saturation.py`](analysis/saturation.py)).
 
-Cells are the median across repetitions, with [min–max]. The full tables and caveats are in
-[docs/results/kaggle-session-1.md](docs/results/kaggle-session-1.md).
+Cells are the median of 3 repetitions with [min–max]. Each session's write-up has the full
+tables, caveats and the commit it ran from.
 
-**Routing policy vs round-robin, p95 time to first token** ([raw data](results/k-policies/20261202T194302Z)):
+### Multi-turn chat (session 3)
 
-| offered load | round_robin | least_requests | consistent_hash | weighted_scorer (3:3:2) | prefix-cache hit rate, scorer vs RR |
+ShareGPT conversations of up to 6 turns, with think time between turns (mean 5 s). Round-robin
+saturates at 2.0 conv/s, about 3.6 req/s.
+[Write-up](docs/results/kaggle-session-3.md) · [raw data](results/k3-chat/20261204T122315Z).
+
+| load | round_robin | least_requests | consistent_hash | weighted_scorer (3:3:2) | hit rate, scorer vs RR |
+|---|---|---|---|---|---|
+| 1.0 conv/s (0.5×) | 684 ms [677–712] | 569 [525–669] | 579 [419–608] | **415 [381–508]** (−39.3%) | 51.8% vs 24.9% |
+| 1.6 conv/s (0.8×) | 1312 ms [1263–1733] | 787 [756–848] | 695 [629–789] | **575 [532–625]** (−56.2%) | 50.1% vs 24.5% |
+| 2.2 conv/s (1.1×) | 3206 ms [1772–9392] | 893 [812–928] | 817 [803–847] | **631 [605–667]** (−80.3%) | 50.2% vs 22.2% |
+
+![p95 TTFT by policy on chat](results/k3-chat/20261204T122315Z/plots/ttft_p95-chat.png)
+
+- The weighted scorer has the lowest median p95 at every load. Its range is separated from
+  every other policy's at 0.8× and 1.1×; at 0.5× it overlaps consistent hashing's
+  (381–508 vs 419–608 ms).
+- Much of the gain over round-robin is load balancing on an unequal pool: least-requests alone
+  cuts p95 by 72% at 1.1×. The weighted scorer's median p95 is a further 27–29% below
+  least-requests at every load, with separated ranges. That compares whole policies: the scorer
+  adds prefix affinity and a KV term to the queue term, and these runs do not separate their
+  contributions.
+- Two predictions were wrong: the gain at 0.5× was not small, and at 1.1× it was close to the
+  agentic result rather than well short of it.
+
+### Agentic workload (session 1)
+
+24 shared ~1,800-token system prompts with short user turns.
+[Write-up](docs/results/kaggle-session-1.md) · [raw data](results/k-policies/20261202T194302Z).
+
+| load | round_robin | least_requests | consistent_hash | weighted_scorer (3:3:2) | hit rate, scorer vs RR |
 |---|---|---|---|---|---|
 | 1.0 req/s | 1366 ms [1331–1373] | 1256 [1030–1302] | 760 [741–889] | **651 [588–718]** (−52.3%) | 89.1% vs 43.2% |
 | 1.6 req/s | 1407 ms [1372–1950] | 1353 [1270–1491] | 812 [764–817] | **248 [183–360]** (−82.4%) | 93.5% vs 40.5% |
 | 2.2 req/s | 2327 ms [1975–2470] | 1473 [1377–1670] | 871 [735–1335] | **267 [194–387]** (−88.5%) | 96.1% vs 44.0% |
 
-![p95 TTFT by policy](results/k-policies/20261202T194302Z/plots/ttft_p95-agentic.png)
+Also in session 1, each with its raw data in the write-up:
+- **No shared prefixes (control):** p95 1307 ms with round-robin and 1308 ms with the scorer. No
+  gain and no harm when there is nothing to cache.
+- **Scorer weights:** prefix-only, 3:3:2 and 3:5:2 all cut p95 by 40.8–43.5% against round-robin,
+  with overlapping ranges.
+- **Replica termination** (SIGTERM at 1.0 req/s): 0 errors in 6 runs, no requests to the stopped
+  replica afterwards.
+- **Stale metrics:** no measurable effect (p95 601 vs 596 ms).
 
-**Other experiments:**
-- **Router overhead.** With one replica at 0.2 req/s, routing added +4.1 ms p50 and +10.0 ms p95
-  TTFT over direct requests. Each repetition has only ~30 requests, so the p95 is noisy.
-  ([raw data](results/k-overhead/20261202T193407Z))
-- **No shared prefixes (control).** p95 was 1307 ms with round-robin and 1308 ms with the
-  weighted scorer: no gain and no harm when there is nothing to cache.
-  ([raw data](results/k-control/20261202T205618Z))
-- **Scorer weights** (Zipf-skewed prompt popularity, 1.6 req/s). Prefix-only (1:0:0), 3:3:2 and
-  3:5:2 all cut p95 by 40.8–43.5% against round-robin's 1033 ms, with overlapping ranges. On this
-  workload the queue and KV terms add nothing measurable over prefix affinity.
-  ([raw data](results/k-weights/20261202T210819Z))
-- **Replica termination.** `g0a` was stopped (SIGTERM) 40 s into each run at 1.0 req/s. All 6
-  runs had 0 errors, and no request went to `g0a` afterwards. At this load there were few or no
-  requests in flight on `g0a` when it stopped, so this shows clean failover, not crash recovery
-  under load. ([raw data](results/k-kill/20261202T213241Z))
-- **Stale metrics** (frozen after 40 s, 1.6 req/s). No measurable effect: p95 was 601 ms with
-  fresh metrics and 596 ms with stale ones. ([raw data](results/k-stale/20261202T215001Z))
-- **Admission control at 3.0 req/s.** Inconclusive. The cache-aware pool kept up at this rate,
-  so nothing was shed with admission control on or off. Session 2 repeated it at real overload
-  (below). ([raw data](results/k-admission/20261202T220312Z))
+### Admission control under overload (session 2)
 
-**Session 2** (2026-12-04, commit `a001ec3`; [details](docs/results/kaggle-session-2.md)):
-- Same pool and settings as session 1.
-- A harder workload of 48 shared prompts, about 90k tokens. That is more than the pool's 49k
-  tokens of KV cache, so no policy can keep every prefix cached.
-- The pilot put round-robin saturation at 2.5 req/s.
-
-**Admission control under overload** (3:3:2 scorer; [raw data](results/k2-admission/20261204T062141Z)):
+48 shared prompts (about 90k tokens, more than the pool's 49k tokens of KV cache).
+Round-robin saturates at 2.5 req/s.
+[Write-up](docs/results/kaggle-session-2.md) · [raw data](results/k2-admission/20261204T062141Z).
 
 | offered load | admission | p95 TTFT (served) | served req/s | shed (429) | failed (504 timeout) |
 |---|---|---|---|---|---|
@@ -181,88 +214,45 @@ Cells are the median across repetitions, with [min–max]. The full tables and c
 | 7.5 req/s (3×) | off | 59628 ms [58313–59648] | 1.82 | 0% | **60.9%** |
 | 7.5 req/s (3×) | on | **8300 ms** [7926–10679] | **4.54** | 36.3% | **0%** |
 
-At 3× saturation, the pool without admission control collapsed: requests waited until the 30 s
-first-byte timeout, and most failed. With admission control, the router rejected excess
-requests quickly with 429 and Retry-After, and served 2.5× as many requests. At 2× the two
-variants overlap.
+Without admission control, the pool at 3× saturation collapsed: requests waited for the 30 s
+first-byte timeout and most failed. With it, the router rejected excess requests quickly and
+served 2.5× as many. At 2× the variants overlap. On the same workload, prefix-only and 3:3:2
+routing both cut p95 by 86–90% against round-robin at 2.75 req/s; 3:3:2's median is 32% lower
+than prefix-only's, but the ranges overlap.
 
-**Prefix-only vs prefix plus load** ([raw data](results/k2-overflow/20261204T052606Z)):
-- Both cache-aware variants cut p95 TTFT against round-robin at every load:
-  - −25% to −34% at 1.25 req/s;
-  - −86% (prefix-only) and −90% (3:3:2) at 2.75 req/s, against round-robin's 15.2 s.
-- Up to 2 req/s, prefix-only and 3:3:2 tie.
-- At 2.75 req/s, 3:3:2's median p95 is 32% lower (1481 vs 2177 ms), but the repetition ranges
-  overlap: a consistent direction, not a clean separation.
+### The router's own cost (session 3)
 
-**Session 3** (2026-12-04, commit `0c40ebd`; [details](docs/results/kaggle-session-3.md)):
-- Same pool. Predictions were committed before the run
-  ([session-3-predictions.md](docs/results/session-3-predictions.md)).
-- Chat workload: ShareGPT conversations (up to 6 turns, think time with a 5 s mean), rated in
-  conversations per second. Round-robin saturates at 2.0 conv/s (about 3.6 req/s).
-
-**Routing policy on multi-turn chat, p95 time to first token** ([raw data](results/k3-chat/20261204T122315Z)):
-
-| load (× RR saturation) | round_robin | least_requests | consistent_hash | weighted_scorer (3:3:2) | hit rate, scorer vs RR |
-|---|---|---|---|---|---|
-| 1.0 conv/s (0.5×) | 684 ms [677–712] | 569 [525–669] | 579 [419–608] | **415 [381–508]** (−39.3%) | 51.8% vs 24.9% |
-| 1.6 conv/s (0.8×) | 1312 ms [1263–1733] | 787 [756–848] | 695 [629–789] | **575 [532–625]** (−56.2%) | 50.1% vs 24.5% |
-| 2.2 conv/s (1.1×) | 3206 ms [1772–9392] | 893 [812–928] | 817 [803–847] | **631 [605–667]** (−80.3%) | 50.2% vs 22.2% |
-
-![p95 TTFT by policy on chat](results/k3-chat/20261204T122315Z/plots/ttft_p95-chat.png)
-
-- The weighted scorer's range is separated from every other policy's at every load.
-- Much of the gain over round-robin is load balancing on the unequal pool: least-requests alone
-  cuts p95 by 72% at 1.1×. The prefix term adds a further 27–29% over least-requests at every
-  load.
-- The simulator, calibrated on session 1's agentic runs and not refitted, orders all 14 clearly
-  separated pairs correctly. It is again optimistic for the overloaded round-robin tail (−55%).
-- Two predictions were wrong: the gain at 0.5× was not small, and at 1.1× it was close to the
-  agentic result rather than well short of it.
-
-**Router cost** (stub replica, before the GPU replicas started; [raw data](results/k3-stub/20261204T115043Z), [decision time](results/microbench/20261204T115038Z)):
+A zero-delay stub replica, measured directly and through Cachet, before the GPU replicas
+started. [Raw data](results/k3-stub/20261204T115043Z) ·
+[decision time](results/microbench/20261204T115038Z).
 
 | measurement | result | target |
 |---|---|---|
-| routing decision p99 (index match + policy, 4 replicas, full index) | 31.6–49.3 µs across policies | ≤ 200 µs (N2): **met** |
-| TTFT overhead at 10 req/s, short (~60-token) prompts | +1.95 ms p50, +4.31 ms p99 | ≤ 1 ms / 2 ms (N1): **missed** |
-| TTFT overhead at 10 req/s, long (~1,550-token) prompts | +6.96 ms p50, +13.13 ms p99 | ≤ 1 ms / 2 ms (N1): **missed** |
-| throughput at 250 req/s offered (short prompts) | 158.7 req/s served; keeps up at 100 | ≥ 200 req/s (N3): **missed** |
-| peak router RSS over 61 runs | 164 MiB | ≤ 256 MiB (N7): **met** |
+| routing decision p99 (index match + policy, 4 replicas, full index) | 31.6–49.3 µs across policies | ≤ 200 µs: **met** |
+| TTFT overhead at 10 req/s, short (~60-token) prompts | +1.95 ms p50, +4.31 ms p99 | ≤ 1 ms / 2 ms: **missed** |
+| TTFT overhead at 10 req/s, long (~1,550-token) prompts | +6.96 ms p50, +13.13 ms p99 | ≤ 1 ms / 2 ms: **missed** |
+| throughput at 250 req/s offered (short prompts) | 158.7 req/s served; keeps up at 100 | ≥ 200 req/s: **missed** |
+| peak router memory over 61 runs | 164 MiB | ≤ 256 MiB: **met** |
 
-The router is CPU-bound by tokenization (≈ 3.5 ms per long prompt) in a single Python process.
-That is 25–50× above what this GPU pool can serve, so it was never the bottleneck in a GPU run,
+Tokenizing in a single Python process (about 3.5 ms per long prompt) is the bottleneck. That is
+still 25–50× what this GPU pool can serve, so the router was never the bottleneck in a GPU run,
 but it misses the targets set for it.
 
-**Simulator and auto-tuning** ([details](docs/results/simulator-and-tuning.md)):
-- **Calibration.** The simulator was calibrated on the round-robin runs. Before it fitted
-  vLLM, it needed three model changes: a shared block cache, a fixed per-request overhead and
-  shared-GPU prefill.
-- **Accuracy.** Replaying every real run's exact trace (100% of prompt token counts matched),
-  it orders all 17 pairs of policies that the real runs clearly separate the same way. Its
-  absolute p95 is typically within ±20%, but it is up to 54% optimistic for high-hit-rate tails
-  at high load.
+### Simulator and auto-tuning
+
+[Notes](docs/results/simulator-and-tuning.md).
+- **Accuracy.** Calibrated on session 1's round-robin runs, the simulator replays each real run's
+  exact trace. It orders every pair of policies that the real runs clearly separate: 17 of 17 in
+  session 1, 6 of 6 in session 2, and 14 of 14 on session 3's chat, which it was never fitted to.
+  It is optimistic about tails near capacity, by up to 55%.
 - **Tuning found nothing.** On the measured workload, 194 of 200 trials tied with the hand-set
-  3:3:2. On a harder workload that overflows the cache, the tuned weights beat 3:3:2 on the
-  training trace but lost on held-out traces. What matters in simulation is having a load term
-  at all, not its exact weight.
-- **Predictions tested in session 2.** The simulator's predictions were committed before
-  session 2 ran, and every qualitative one held. It overstated how much prefix-only would lose,
-  because the prediction used a single trace. It also could not predict the timeout collapse
-  without admission control, because it has no timeouts. On session 2's exact traces, it
-  orders all 6 clearly separated pairs correctly.
+  3:3:2. On a harder workload the tuned weights won on the training trace and lost on held-out
+  traces. In simulation, having a load term matters; its exact weight does not.
 
-**How the load levels were chosen.** Load levels are fractions of round-robin saturation. A
-pilot sweep at the start of the session measures it, using a rule fixed in advance
-([`analysis/saturation.py`](analysis/saturation.py)). The pilot points were 2, 4, 8, … req/s.
-Round-robin kept up at 2 (2.08 achieved) but not at 4 (3.02 achieved), so the measured value of
-2.0 req/s is a lower bound. True round-robin capacity lies between 2 and about 3 req/s, which
-puts the "overload" levels near capacity rather than clearly past it.
-([raw data](results/k-pilot/20261202T192135Z))
+### Requirements scorecard
 
-## Requirements scorecard
-
-From [design.md](docs/design.md) §2, as measured. Details in
-[session 3](docs/results/kaggle-session-3.md#requirements-scorecard-n1n8).
+From [design.md](docs/design.md) §2, as measured
+([details](docs/results/kaggle-session-3.md#requirements-scorecard-n1n8)).
 
 | id | requirement | status |
 |---|---|---|
@@ -272,7 +262,7 @@ From [design.md](docs/design.md) §2, as measured. Details in
 | N4 | 200 ms scrape interval, stale after 3× | met by configuration; stale metrics had no measurable effect |
 | N5 | killed replica out of rotation, then 0 errors | met for graceful termination at low load; crash under load not tested |
 | N6 | shed < 1% below saturation | met where measured (thin evidence) |
-| N7 | router RSS ≤ 256 MiB | **met:** 164 MiB |
+| N7 | router memory ≤ 256 MiB | **met:** 164 MiB |
 | N8 | TTFT SLOs set from data | set: chat at ≤ 0.8× saturation, p95 ≤ 750 ms, p99 ≤ 1,000 ms on this testbed |
 
 ## Design decisions
@@ -286,30 +276,25 @@ From [design.md](docs/design.md) §2, as measured. Details in
 
 ## Limitations
 
-- **Three sessions on shared VMs.** Kaggle VMs are shared and noisy, and three vLLM engines,
-  the router and the load generator compete for 4 vCPUs. Results are relative to round-robin on
-  the same session's hardware, not production absolutes. Nothing here is comparable with the
-  laptop pilots.
-- **Small model, short outputs.** Qwen2.5-1.5B with 16–64-token outputs. The agentic traces
-  are synthetic. The chat traces are real ShareGPT conversations, but the assistant turns are
-  replayed from the dataset, not generated by the served model.
-- **The router misses its own overhead and throughput targets (N1, N3).** Tokenizing in one
-  Python process costs milliseconds per request and caps throughput between 100 and 250 req/s
-  on this VM. Off-loop tokenization, several workers, or incremental tokenization per
-  conversation would address it; none is implemented.
-- **The load sweeps are coarse.** Session 1's saturation is a lower bound (see above). Session
-  2's pilot used one short repetition per rate, and its keep-up test compares completions with
-  the nominal rate rather than the realised arrivals. Admission control was measured at only
-  two overload levels, with one setting.
-- **Failure tests are mild.** Replica termination is graceful (SIGTERM) at low load. The
-  slow-replica fault has no GPU equivalent on this testbed and was not run.
-- **The simulator is approximate.** It ranks configurations correctly against both sessions,
-  but it is optimistic about tails near capacity. It has no model of timeouts, faults or stale
-  metrics.
-- **Laptop testbed unused.** The laptop pool ([ADR-0003](docs/adr/0003-laptop-testbed.md)) is
-  documented and runnable but is not the source of any reported number.
+- **Shared VMs, small model.** Kaggle VMs are noisy, and three vLLM engines, the router and the
+  load generator share 4 vCPUs. Qwen2.5-1.5B with 16–64-token outputs. Results are relative to
+  round-robin on the same session's hardware, not production absolutes.
+- **Replayed conversations.** The chat traces are real ShareGPT conversations, but the assistant
+  turns come from the dataset, not from the served model. The agentic traces are synthetic.
+- **The router misses its own overhead and throughput targets (N1, N3).** Off-loop tokenization,
+  several workers or incremental tokenization per conversation would address it; none is
+  implemented.
+- **Coarse load sweeps.** Session 1's saturation is a lower bound, and the pilots run one
+  repetition per rate. Admission control was measured at two overload levels with one setting.
+- **Mild failure tests.** Replica termination is graceful (SIGTERM) at low load. The slow-replica
+  fault has no GPU equivalent on this testbed and was not run.
+- **An approximate simulator.** It ranks configurations correctly but is optimistic about tails
+  near capacity, and it has no model of timeouts, faults or stale metrics.
+- **The laptop testbed is unused.** Its pool ([ADR-0003](docs/adr/0003-laptop-testbed.md)) is
+  documented and runnable, but no reported number comes from it.
 
 ## Roadmap
 
 M0 skeleton → M1 proxy → M2 load generator → M3 policies → M4 admission and failures →
-M5 auto-tuning → M6 ship. Details in [docs/roadmap.md](docs/roadmap.md).
+M5 auto-tuning → M6 ship. All seven are done; [docs/roadmap.md](docs/roadmap.md) records what
+each one delivered and what changed from the original plan.

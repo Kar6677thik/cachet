@@ -38,3 +38,6 @@ Thumbs.db
 
 # downloaded engine binaries
 tools/
+
+# design tool working files
+.taste-skill/

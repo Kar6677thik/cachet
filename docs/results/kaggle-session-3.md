@@ -203,16 +203,19 @@ Latencies in ms. Cells: median across repetitions [min–max].
 
 What this shows:
 
-- **The weighted scorer has the lowest p95 at every load,** and its repetition range is
-  separated from every other policy's at every load. Against round-robin: −39% at 0.5×,
-  −56% at 0.8×, −80% at 1.1×.
+- **The weighted scorer has the lowest median p95 at every load.** Its repetition range is
+  separated from every other policy's at 0.8× and 1.1×. At 0.5× it overlaps consistent
+  hashing's (381–508 vs 419–608 ms). Against round-robin: −39% at 0.5×, −56% at 0.8×, −80% at
+  1.1×.
 - **Balancing for unequal replicas is a large part of the gain.** Round-robin sends a third of
   the traffic to each replica, although `g0a` and `g0b` share one GPU. Its time per output
   token is 36–51 ms against 19–32 ms for every load-aware policy. Least-requests, which knows
   nothing about prefixes, already cuts p95 by 72% at 1.1×.
-- **The prefix term adds a clear margin on top.** Weighted scorer vs least-requests, median p95:
-  −27% at 0.5× (415 vs 569 ms), −27% at 0.8× (575 vs 787), −29% at 1.1× (631 vs 893), with
-  separated ranges at each load. Its hit rate is about 50% against 27–29%.
+- **The weighted scorer is clearly ahead of least-requests too.** Median p95: −27% at 0.5×
+  (415 vs 569 ms), −27% at 0.8× (575 vs 787), −29% at 1.1× (631 vs 893), with separated ranges
+  at each load. Its hit rate is about 50% against 27–29%. This compares whole policies: the
+  scorer adds prefix affinity and a KV term to the queue term, and these runs do not isolate
+  either term's share.
 - **Consistent hashing sits between.** Hashing on the first prefix blocks keeps a conversation on one
   replica (hit rate 35–40%), and bounded loads limit the imbalance. Its p95 overlaps with
   least-requests at 0.5× and 0.8×.
