@@ -22,11 +22,18 @@ const chrome = spawn(args.chrome, [
   "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
   "--hide-scrollbars", "--force-device-scale-factor=1", "--window-size=1920,1080", "about:blank",
 ], { stdio: "ignore" });
+// Settles once Chrome is gone, whether it exited or never started.
+let chromeError = null;
+const chromeGone = new Promise((r) => {
+  chrome.once("error", (e) => { chromeError = e; r(); });
+  chrome.once("exit", r);
+});
 
 // Chrome picks a free port and writes it into this run's own profile, so the renderer always
 // talks to the browser it launched, even when another render is running.
 async function json(path) {
   for (let i = 0; i < 100; i++) {
+    if (chromeError) throw chromeError;
     try {
       const port = readFileSync(join(profile, "DevToolsActivePort"), "utf8").split(/\r?\n/)[0].trim();
       return await (await fetch(`http://127.0.0.1:${port}${path}`)).json();
@@ -41,7 +48,7 @@ for (const sig of ["SIGINT", "SIGTERM"]) {
   process.once(sig, () => {
     ffmpeg?.kill();
     chrome.kill();
-    chrome.once("exit", () => {
+    chromeGone.then(() => {
       rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
       process.exit(130);
     });
@@ -100,10 +107,13 @@ try {
       "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-movflags", "+faststart", resolve(args.out),
     ], { stdio: ["pipe", "inherit", "inherit"] });
     let encoderError = null;
-    const exited = new Promise((r) => ffmpeg.on("close", (code) => {
-      if (code !== 0) encoderError = new Error(`ffmpeg exited ${code}`);
-      r(code);
-    }));
+    const exited = new Promise((r) => {
+      ffmpeg.once("error", (e) => { encoderError ??= e; r(); }); // e.g. the ffmpeg path is wrong
+      ffmpeg.on("close", (code) => {
+        if (code !== 0) encoderError ??= new Error(`ffmpeg exited ${code}`);
+        r(code);
+      });
+    });
     // Settles when the encoder can no longer take frames: it exited, or its stdin failed.
     const stopped = Promise.race([
       exited,
@@ -127,6 +137,6 @@ try {
   if (ffmpeg && ffmpeg.exitCode === null && ffmpeg.signalCode === null) ffmpeg.kill();
   ws?.close();
   chrome.kill();
-  await new Promise((r) => (chrome.exitCode !== null || chrome.signalCode !== null ? r() : chrome.once("exit", r)));
+  await chromeGone;
   rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }
