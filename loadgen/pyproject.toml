@@ -11,7 +11,7 @@ dependencies = [
     "pydantic==2.14.4",
     "pyyaml==6.0.4",
     "structlog==26.1.0",
-    "typer==0.29.3",
+    "typer==0.29.5",
 ]
 
 [project.scripts]
