@@ -16,7 +16,7 @@ dependencies = [
     "prometheus-client==0.26.0",
     "pydantic==2.14.4",
     "pydantic-settings==2.16.3",
-    "pyyaml==6.0.4",
+    "pyyaml==6.0.5",
     "structlog==26.1.0",
     "tokenizers==0.23.3",
     "typer==0.29.3",

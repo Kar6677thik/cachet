@@ -9,7 +9,7 @@ dependencies = [
     "numpy==2.5.5",
     "pyarrow==26.0.1",
     "pydantic==2.14.4",
-    "pyyaml==6.0.4",
+    "pyyaml==6.0.5",
     "structlog==26.1.0",
     "typer==0.29.3",
 ]
