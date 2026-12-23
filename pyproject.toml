@@ -27,7 +27,7 @@ dependencies = [
 cachet = "cachet.entrypoints.cli:main"
 
 [build-system]
-requires = ["uv_build>=0.13.7,<0.14"]
+requires = ["uv_build>=0.14.0,<0.15"]
 build-backend = "uv_build"
 
 [tool.uv]
@@ -41,16 +41,16 @@ analysis = [
     "matplotlib==3.11.2",
 ]
 dev = [
-    "hypothesis==6.170.24",
-    "mypy==2.4.1",
+    "hypothesis==6.177.1",
+    "mypy==2.5.0",
     "pip-audit==2.10.1",
     "pre-commit==4.7.0",
-    "pyarrow-stubs==20.0.0.20260819",
+    "pyarrow-stubs==26.0.1.20261216",
     "pytest==9.2.0",
     "pytest-asyncio==1.5.0",
     "pytest-cov==7.1.0",
-    "ruff==0.17.6",
-    "types-pyyaml==6.0.12.20261122",
+    "ruff==0.17.8",
+    "types-pyyaml==6.0.12.20261220",
 ]
 tuning = [
     "optuna==5.1.0",
